@@ -1,10 +1,17 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart, Trash2, Check } from "lucide-react";
+import { Plus, ShoppingCart, Trash2, Check, MapPin } from "lucide-react";
 import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 
 interface GroceryItem {
   id: string;
@@ -16,6 +23,9 @@ interface GroceryItem {
 const GroceryList = () => {
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [inputValue, setInputValue] = useState("");
+  const [aisleDialogItem, setAisleDialogItem] = useState<GroceryItem | null>(null);
+  const [aisleInput, setAisleInput] = useState("");
+  const queryClient = useQueryClient();
 
   const { data: aisleMap } = useQuery({
     queryKey: ["aisle-map"],
@@ -41,15 +51,51 @@ const GroceryList = () => {
       return;
     }
     const aisle = lookupAisle(name);
+    const newItem: GroceryItem = { id: crypto.randomUUID(), name, aisle, checked: false };
     setItems((prev) =>
-      [...prev, { id: crypto.randomUUID(), name, aisle, checked: false }].sort(
-        (a, b) => (a.aisle ?? 999) - (b.aisle ?? 999)
-      )
+      [...prev, newItem].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
     );
     setInputValue("");
     if (aisle === null) {
-      toast.info(`"${name}" added — aisle unknown`);
+      setAisleDialogItem(newItem);
     }
+  };
+
+  const saveAisleMapping = async () => {
+    if (!aisleDialogItem) return;
+    const aisleNum = parseInt(aisleInput);
+    if (isNaN(aisleNum) || aisleNum < 1 || aisleNum > 99) {
+      toast.error("Enter a valid aisle number (1–99)");
+      return;
+    }
+
+    const { error } = await supabase.from("aisle_map").insert({
+      item_name: aisleDialogItem.name.toLowerCase().trim(),
+      aisle_number: aisleNum,
+    });
+
+    if (error) {
+      toast.error("Couldn't save — item may already exist in aisle map");
+      return;
+    }
+
+    // Update the item in the list with the new aisle
+    setItems((prev) =>
+      prev
+        .map((i) => (i.id === aisleDialogItem.id ? { ...i, aisle: aisleNum } : i))
+        .sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
+    );
+
+    await queryClient.invalidateQueries({ queryKey: ["aisle-map"] });
+    toast.success(`"${aisleDialogItem.name}" mapped to Aisle ${aisleNum}`);
+    setAisleDialogItem(null);
+    setAisleInput("");
+  };
+
+  const skipAisleMapping = () => {
+    toast.info(`"${aisleDialogItem?.name}" added — aisle unknown`);
+    setAisleDialogItem(null);
+    setAisleInput("");
   };
 
   const toggleItem = (id: string) => {
@@ -67,7 +113,6 @@ const GroceryList = () => {
   const uncheckedItems = items.filter((i) => !i.checked);
   const checkedItems = items.filter((i) => i.checked);
 
-  // Group unchecked by aisle
   const grouped = uncheckedItems.reduce<Record<string, GroceryItem[]>>((acc, item) => {
     const key = item.aisle !== null ? `Aisle ${item.aisle}` : "Unknown Aisle";
     if (!acc[key]) acc[key] = [];
@@ -138,9 +183,20 @@ const GroceryList = () => {
                       <button
                         onClick={() => toggleItem(item.id)}
                         className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
-                      >
-                      </button>
+                      />
                       <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
+                      {item.aisle === null && (
+                        <button
+                          onClick={() => {
+                            setAisleDialogItem(item);
+                            setAisleInput("");
+                          }}
+                          className="text-accent transition-colors hover:text-primary"
+                          title="Set aisle"
+                        >
+                          <MapPin className="h-4 w-4" />
+                        </button>
+                      )}
                       <button
                         onClick={() => removeItem(item.id)}
                         className="text-muted-foreground/0 transition-colors group-hover:text-destructive"
@@ -186,6 +242,47 @@ const GroceryList = () => {
           </div>
         )}
       </div>
+
+      {/* Aisle mapping dialog */}
+      <Dialog open={!!aisleDialogItem} onOpenChange={(open) => !open && skipAisleMapping()}>
+        <DialogContent className="max-w-xs">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MapPin className="h-5 w-5 text-primary" />
+              Set Aisle
+            </DialogTitle>
+            <DialogDescription>
+              <span className="capitalize font-medium text-foreground">"{aisleDialogItem?.name}"</span>{" "}
+              isn't in the aisle map yet. What aisle is it in?
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveAisleMapping();
+            }}
+            className="flex flex-col gap-3"
+          >
+            <Input
+              type="number"
+              min={1}
+              max={99}
+              value={aisleInput}
+              onChange={(e) => setAisleInput(e.target.value)}
+              placeholder="Aisle number"
+              autoFocus
+            />
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" className="flex-1" onClick={skipAisleMapping}>
+                Skip
+              </Button>
+              <Button type="submit" className="flex-1">
+                Save
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
