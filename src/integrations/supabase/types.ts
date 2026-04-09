@@ -14,7 +14,27 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      aisle_map: {
+        Row: {
+          aisle_number: number
+          created_at: string
+          id: string
+          item_name: string
+        }
+        Insert: {
+          aisle_number: number
+          created_at?: string
+          id?: string
+          item_name: string
+        }
+        Update: {
+          aisle_number?: number
+          created_at?: string
+          id?: string
+          item_name?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
