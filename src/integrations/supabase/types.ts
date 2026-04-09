@@ -20,18 +20,47 @@ export type Database = {
           created_at: string
           id: string
           item_name: string
+          store_id: string
         }
         Insert: {
           aisle_number: number
           created_at?: string
           id?: string
           item_name: string
+          store_id: string
         }
         Update: {
           aisle_number?: number
           created_at?: string
           id?: string
           item_name?: string
+          store_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aisle_map_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stores: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
         }
         Relationships: []
       }
