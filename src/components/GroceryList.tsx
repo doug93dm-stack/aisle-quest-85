@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart, Trash2, Check, MapPin } from "lucide-react";
+import { Plus, ShoppingCart, Trash2, Check, MapPin, Store } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -12,6 +12,13 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface GroceryItem {
   id: string;
@@ -23,17 +30,32 @@ interface GroceryItem {
 const GroceryList = () => {
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [inputValue, setInputValue] = useState("");
+  const [selectedStoreId, setSelectedStoreId] = useState<string>("");
   const [aisleDialogItem, setAisleDialogItem] = useState<GroceryItem | null>(null);
   const [aisleInput, setAisleInput] = useState("");
   const queryClient = useQueryClient();
 
-  const { data: aisleMap } = useQuery({
-    queryKey: ["aisle-map"],
+  const { data: stores } = useQuery({
+    queryKey: ["stores"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("aisle_map").select("*");
+      const { data, error } = await supabase.from("stores").select("*").order("name");
       if (error) throw error;
       return data;
     },
+  });
+
+  const { data: aisleMap } = useQuery({
+    queryKey: ["aisle-map", selectedStoreId],
+    queryFn: async () => {
+      if (!selectedStoreId) return [];
+      const { data, error } = await supabase
+        .from("aisle_map")
+        .select("*")
+        .eq("store_id", selectedStoreId);
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!selectedStoreId,
   });
 
   const lookupAisle = (itemName: string): number | null => {
@@ -43,9 +65,33 @@ const GroceryList = () => {
     return match ? match.aisle_number : null;
   };
 
+  const handleStoreChange = (storeId: string) => {
+    setSelectedStoreId(storeId);
+    // Re-map existing items' aisles when switching stores
+    setItems((prev) => prev.map((item) => ({ ...item, aisle: null })));
+    // We'll re-lookup after aisleMap updates
+  };
+
+  // Re-lookup aisles when aisleMap changes (e.g. after store switch)
+  const itemsWithAisles = items.map((item) => {
+    if (item.aisle !== null) return item;
+    const aisle = lookupAisle(item.name);
+    if (aisle !== null) return { ...item, aisle };
+    return item;
+  });
+
+  // Sync back if aisles were resolved
+  if (itemsWithAisles.some((item, i) => item.aisle !== items[i].aisle)) {
+    setItems(itemsWithAisles.sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999)));
+  }
+
   const addItem = () => {
     const name = inputValue.trim();
     if (!name) return;
+    if (!selectedStoreId) {
+      toast.error("Please select a store first");
+      return;
+    }
     if (items.some((i) => i.name.toLowerCase() === name.toLowerCase() && !i.checked)) {
       toast.error("Item already on your list");
       return;
@@ -62,7 +108,7 @@ const GroceryList = () => {
   };
 
   const saveAisleMapping = async () => {
-    if (!aisleDialogItem) return;
+    if (!aisleDialogItem || !selectedStoreId) return;
     const aisleNum = parseInt(aisleInput);
     if (isNaN(aisleNum) || aisleNum < 1 || aisleNum > 99) {
       toast.error("Enter a valid aisle number (1–99)");
@@ -72,6 +118,7 @@ const GroceryList = () => {
     const { error } = await supabase.from("aisle_map").insert({
       item_name: aisleDialogItem.name.toLowerCase().trim(),
       aisle_number: aisleNum,
+      store_id: selectedStoreId,
     });
 
     if (error) {
@@ -79,14 +126,13 @@ const GroceryList = () => {
       return;
     }
 
-    // Update the item in the list with the new aisle
     setItems((prev) =>
       prev
         .map((i) => (i.id === aisleDialogItem.id ? { ...i, aisle: aisleNum } : i))
         .sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
     );
 
-    await queryClient.invalidateQueries({ queryKey: ["aisle-map"] });
+    await queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] });
     toast.success(`"${aisleDialogItem.name}" mapped to Aisle ${aisleNum}`);
     setAisleDialogItem(null);
     setAisleInput("");
@@ -126,17 +172,38 @@ const GroceryList = () => {
     return numA - numB;
   });
 
+  const selectedStoreName = stores?.find((s) => s.id === selectedStoreId)?.name;
+
   return (
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="mx-auto max-w-md">
         {/* Header */}
-        <div className="mb-8 text-center">
+        <div className="mb-6 text-center">
           <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5">
             <ShoppingCart className="h-4 w-4 text-primary" />
             <span className="text-sm font-medium text-primary">Smart Grocery List</span>
           </div>
           <h1 className="text-2xl font-bold text-foreground">What do you need?</h1>
           <p className="text-sm text-muted-foreground">Items are sorted by aisle for an efficient trip</p>
+        </div>
+
+        {/* Store selector */}
+        <div className="mb-4">
+          <Select value={selectedStoreId} onValueChange={handleStoreChange}>
+            <SelectTrigger className="bg-card">
+              <div className="flex items-center gap-2">
+                <Store className="h-4 w-4 text-primary" />
+                <SelectValue placeholder="Select your store" />
+              </div>
+            </SelectTrigger>
+            <SelectContent>
+              {stores?.map((store) => (
+                <SelectItem key={store.id} value={store.id}>
+                  {store.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         {/* Input */}
@@ -150,10 +217,11 @@ const GroceryList = () => {
           <Input
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
-            placeholder="Add an item..."
+            placeholder={selectedStoreId ? "Add an item..." : "Select a store first..."}
             className="flex-1 bg-card"
+            disabled={!selectedStoreId}
           />
-          <Button type="submit" size="icon" className="shrink-0">
+          <Button type="submit" size="icon" className="shrink-0" disabled={!selectedStoreId}>
             <Plus className="h-4 w-4" />
           </Button>
         </form>
@@ -162,11 +230,20 @@ const GroceryList = () => {
         {items.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
             <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-            <p className="text-sm text-muted-foreground">Your list is empty</p>
-            <p className="text-xs text-muted-foreground/60">Try adding "milk", "bread", or "bananas"</p>
+            <p className="text-sm text-muted-foreground">
+              {selectedStoreId ? "Your list is empty" : "Pick a store to get started"}
+            </p>
+            {selectedStoreId && (
+              <p className="text-xs text-muted-foreground/60">Try adding "milk", "bread", or "bananas"</p>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
+            {selectedStoreName && (
+              <p className="text-xs text-muted-foreground">
+                Shopping at <span className="font-semibold text-foreground">{selectedStoreName}</span>
+              </p>
+            )}
             {sortedGroups.map(([aisle, groupItems]) => (
               <div key={aisle}>
                 <div className="mb-2 flex items-center gap-2">
@@ -253,7 +330,7 @@ const GroceryList = () => {
             </DialogTitle>
             <DialogDescription>
               <span className="capitalize font-medium text-foreground">"{aisleDialogItem?.name}"</span>{" "}
-              isn't in the aisle map yet. What aisle is it in?
+              isn't in the aisle map for {selectedStoreName ?? "this store"}. What aisle is it in?
             </DialogDescription>
           </DialogHeader>
           <form
