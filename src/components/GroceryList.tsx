@@ -194,7 +194,7 @@ const GroceryList = () => {
           <Select value={selectedStoreId} onValueChange={handleStoreChange}>
             <SelectTrigger className="bg-card">
               <div className="flex items-center gap-2">
-                <Store className="h-4 w-4 text-primary" />
+                <StoreIcon className="h-4 w-4 text-primary" />
                 <SelectValue placeholder="Select your store" />
               </div>
             </SelectTrigger>
@@ -208,118 +208,145 @@ const GroceryList = () => {
           </Select>
         </div>
 
-        {/* Input */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            addItem();
-          }}
-          className="mb-6 flex gap-2"
-        >
-          <Input
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
-            placeholder={selectedStoreId ? "Add an item..." : "Select a store first..."}
-            className="flex-1 bg-card"
-            disabled={!selectedStoreId}
-          />
-          <Button type="submit" size="icon" className="shrink-0" disabled={!selectedStoreId}>
-            <Plus className="h-4 w-4" />
-          </Button>
-        </form>
+        {/* Tabs */}
+        <Tabs defaultValue="list" className="w-full">
+          <TabsList className="mb-4 grid w-full grid-cols-2">
+            <TabsTrigger value="list" className="flex items-center gap-2">
+              <ShoppingCart className="h-4 w-4" />
+              Grocery List
+            </TabsTrigger>
+            <TabsTrigger value="map" className="flex items-center gap-2">
+              <Map className="h-4 w-4" />
+              Store Map
+            </TabsTrigger>
+          </TabsList>
 
-        {/* List */}
-        {items.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
-            <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-            <p className="text-sm text-muted-foreground">
-              {selectedStoreId ? "Your list is empty" : "Pick a store to get started"}
-            </p>
-            {selectedStoreId && (
-              <p className="text-xs text-muted-foreground/60">Try adding "milk", "bread", or "bananas"</p>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {selectedStoreName && (
-              <p className="text-xs text-muted-foreground">
-                Shopping at <span className="font-semibold text-foreground">{selectedStoreName}</span>
-              </p>
-            )}
-            {sortedGroups.map(([aisle, groupItems]) => (
-              <div key={aisle}>
-                <div className="mb-2 flex items-center gap-2">
-                  <span className="inline-flex items-center rounded-md bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
-                    {aisle}
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  {groupItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="group flex items-center gap-3 rounded-lg bg-card px-3 py-2.5 shadow-sm transition-colors hover:bg-secondary"
-                    >
-                      <button
-                        onClick={() => toggleItem(item.id)}
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
-                      />
-                      <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
-                      {item.aisle === null && (
-                        <button
-                          onClick={() => {
-                            setAisleDialogItem(item);
-                            setAisleInput("");
-                          }}
-                          className="text-accent transition-colors hover:text-primary"
-                          title="Set aisle"
-                        >
-                          <MapPin className="h-4 w-4" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => removeItem(item.id)}
-                        className="text-muted-foreground/0 transition-colors group-hover:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+          <TabsContent value="list">
+            {/* Input */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                addItem();
+              }}
+              className="mb-6 flex gap-2"
+            >
+              <Input
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                placeholder={selectedStoreId ? "Add an item..." : "Select a store first..."}
+                className="flex-1 bg-card"
+                disabled={!selectedStoreId}
+              />
+              <Button type="submit" size="icon" className="shrink-0" disabled={!selectedStoreId}>
+                <Plus className="h-4 w-4" />
+              </Button>
+            </form>
+
+            {/* List */}
+            {items.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
+                <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
+                <p className="text-sm text-muted-foreground">
+                  {selectedStoreId ? "Your list is empty" : "Pick a store to get started"}
+                </p>
+                {selectedStoreId && (
+                  <p className="text-xs text-muted-foreground/60">Try adding "milk", "bread", or "bananas"</p>
+                )}
               </div>
-            ))}
-
-            {checkedItems.length > 0 && (
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Checked off ({checkedItems.length})
-                  </span>
-                  <button onClick={clearChecked} className="text-xs text-destructive hover:underline">
-                    Clear
-                  </button>
-                </div>
-                <div className="space-y-1 opacity-50">
-                  {checkedItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="group flex items-center gap-3 rounded-lg bg-card px-3 py-2.5"
-                    >
-                      <button
-                        onClick={() => toggleItem(item.id)}
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary"
-                      >
-                        <Check className="h-3 w-3 text-primary-foreground" />
-                      </button>
-                      <span className="flex-1 text-sm text-muted-foreground line-through capitalize">
-                        {item.name}
+            ) : (
+              <div className="space-y-4">
+                {selectedStoreName && (
+                  <p className="text-xs text-muted-foreground">
+                    Shopping at <span className="font-semibold text-foreground">{selectedStoreName}</span>
+                  </p>
+                )}
+                {sortedGroups.map(([aisle, groupItems]) => (
+                  <div key={aisle}>
+                    <div className="mb-2 flex items-center gap-2">
+                      <span className="inline-flex items-center rounded-md bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
+                        {aisle}
                       </span>
                     </div>
-                  ))}
-                </div>
+                    <div className="space-y-1">
+                      {groupItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className="group flex items-center gap-3 rounded-lg bg-card px-3 py-2.5 shadow-sm transition-colors hover:bg-secondary"
+                        >
+                          <button
+                            onClick={() => toggleItem(item.id)}
+                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
+                          />
+                          <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
+                          {item.aisle === null && (
+                            <button
+                              onClick={() => {
+                                setAisleDialogItem(item);
+                                setAisleInput("");
+                              }}
+                              className="text-accent transition-colors hover:text-primary"
+                              title="Set aisle"
+                            >
+                              <MapPin className="h-4 w-4" />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => removeItem(item.id)}
+                            className="text-muted-foreground/0 transition-colors group-hover:text-destructive"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
+                {checkedItems.length > 0 && (
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                        Checked off ({checkedItems.length})
+                      </span>
+                      <button onClick={clearChecked} className="text-xs text-destructive hover:underline">
+                        Clear
+                      </button>
+                    </div>
+                    <div className="space-y-1 opacity-50">
+                      {checkedItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className="group flex items-center gap-3 rounded-lg bg-card px-3 py-2.5"
+                        >
+                          <button
+                            onClick={() => toggleItem(item.id)}
+                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary"
+                          >
+                            <Check className="h-3 w-3 text-primary-foreground" />
+                          </button>
+                          <span className="flex-1 text-sm text-muted-foreground line-through capitalize">
+                            {item.name}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
-          </div>
-        )}
+          </TabsContent>
+
+          <TabsContent value="map">
+            {selectedStoreId ? (
+              <StoreMap storeId={selectedStoreId} storeName={selectedStoreName ?? ""} />
+            ) : (
+              <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
+                <Map className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
+                <p className="text-sm text-muted-foreground">Select a store to view its map</p>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* Aisle mapping dialog */}
