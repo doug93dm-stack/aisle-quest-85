@@ -13,6 +13,7 @@ import {
 interface StoreMapProps {
   storeId: string;
   storeName: string;
+  activeAisles?: Set<number>;
 }
 
 const StoreMap = ({ storeId, storeName }: StoreMapProps) => {

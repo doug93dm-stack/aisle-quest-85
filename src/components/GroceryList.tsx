@@ -338,7 +338,7 @@ const GroceryList = () => {
 
           <TabsContent value="map">
             {selectedStoreId ? (
-              <StoreMap storeId={selectedStoreId} storeName={selectedStoreName ?? ""} />
+              <StoreMap storeId={selectedStoreId} storeName={selectedStoreName ?? ""} activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))} />
             ) : (
               <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
                 <Map className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
