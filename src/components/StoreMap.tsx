@@ -85,18 +85,25 @@ const StoreMap = ({ storeId, storeName, activeAisles }: StoreMapProps) => {
         <div className="flex gap-3">
           {/* Left column */}
           <div className="flex flex-1 flex-col gap-2">
-            {leftAisles.map((aisle) => (
-              <button
-                key={aisle.number}
-                onClick={() => setSelectedAisle(aisle)}
-                className="group relative flex h-16 items-center justify-center rounded-lg border-2 border-primary/20 bg-primary/5 transition-all hover:border-primary hover:bg-primary/10 active:scale-[0.98]"
-              >
-                <div className="text-center">
-                  <div className="text-xs font-bold text-primary">Aisle {aisle.number}</div>
-                  <div className="text-[10px] text-muted-foreground">{aisle.items.length} items</div>
-                </div>
-              </button>
-            ))}
+            {leftAisles.map((aisle) => {
+              const isActive = activeAisles?.has(aisle.number);
+              return (
+                <button
+                  key={aisle.number}
+                  onClick={() => setSelectedAisle(aisle)}
+                  className={`group relative flex h-16 items-center justify-center rounded-lg border-2 transition-all active:scale-[0.98] ${
+                    isActive
+                      ? "animate-pulse border-primary bg-primary/20 shadow-[0_0_12px_hsl(var(--primary)/0.4)]"
+                      : "border-primary/20 bg-primary/5 hover:border-primary hover:bg-primary/10"
+                  }`}
+                >
+                  <div className="text-center">
+                    <div className={`text-xs font-bold ${isActive ? "text-primary" : "text-primary"}`}>Aisle {aisle.number}</div>
+                    <div className="text-[10px] text-muted-foreground">{aisle.items.length} items</div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
           {/* Walkway */}
@@ -106,18 +113,25 @@ const StoreMap = ({ storeId, storeName, activeAisles }: StoreMapProps) => {
 
           {/* Right column */}
           <div className="flex flex-1 flex-col gap-2">
-            {rightAisles.map((aisle) => (
-              <button
-                key={aisle.number}
-                onClick={() => setSelectedAisle(aisle)}
-                className="group relative flex h-16 items-center justify-center rounded-lg border-2 border-primary/20 bg-primary/5 transition-all hover:border-primary hover:bg-primary/10 active:scale-[0.98]"
-              >
-                <div className="text-center">
-                  <div className="text-xs font-bold text-primary">Aisle {aisle.number}</div>
-                  <div className="text-[10px] text-muted-foreground">{aisle.items.length} items</div>
-                </div>
-              </button>
-            ))}
+            {rightAisles.map((aisle) => {
+              const isActive = activeAisles?.has(aisle.number);
+              return (
+                <button
+                  key={aisle.number}
+                  onClick={() => setSelectedAisle(aisle)}
+                  className={`group relative flex h-16 items-center justify-center rounded-lg border-2 transition-all active:scale-[0.98] ${
+                    isActive
+                      ? "animate-pulse border-primary bg-primary/20 shadow-[0_0_12px_hsl(var(--primary)/0.4)]"
+                      : "border-primary/20 bg-primary/5 hover:border-primary hover:bg-primary/10"
+                  }`}
+                >
+                  <div className="text-center">
+                    <div className="text-xs font-bold text-primary">Aisle {aisle.number}</div>
+                    <div className="text-[10px] text-muted-foreground">{aisle.items.length} items</div>
+                  </div>
+                </button>
+              );
+            })}
             {/* Fill empty slots to keep alignment */}
             {Array.from({ length: maxRows - rightAisles.length }).map((_, i) => (
               <div key={`empty-${i}`} className="h-16" />
