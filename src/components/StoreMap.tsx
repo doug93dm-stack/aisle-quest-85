@@ -16,7 +16,7 @@ interface StoreMapProps {
   activeAisles?: Set<number>;
 }
 
-const StoreMap = ({ storeId, storeName }: StoreMapProps) => {
+const StoreMap = ({ storeId, storeName, activeAisles }: StoreMapProps) => {
   const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
 
   const { data: aisleMap, isLoading } = useQuery({
