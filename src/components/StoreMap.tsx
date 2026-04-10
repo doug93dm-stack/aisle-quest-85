@@ -1,6 +1,14 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package } from "lucide-react";
+import { Store, X, Package } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 
 interface StoreMapProps {
   storeId: string;
@@ -8,6 +16,8 @@ interface StoreMapProps {
 }
 
 const StoreMap = ({ storeId, storeName }: StoreMapProps) => {
+  const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
+
   const { data: aisleMap, isLoading } = useQuery({
     queryKey: ["aisle-map", storeId],
     queryFn: async () => {
@@ -49,38 +59,104 @@ const StoreMap = ({ storeId, storeName }: StoreMapProps) => {
     );
   }
 
+  // Layout: two columns of aisles with a "walkway" in between
+  const half = Math.ceil(sortedAisles.length / 2);
+  const leftAisles = sortedAisles.slice(0, half);
+  const rightAisles = sortedAisles.slice(half);
+  const maxRows = Math.max(leftAisles.length, rightAisles.length);
+
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">
-        <span className="font-semibold text-foreground">{storeName}</span> — {aisleMap?.length ?? 0} items mapped
+    <>
+      <p className="mb-3 text-xs text-muted-foreground">
+        <span className="font-semibold text-foreground">{storeName}</span> — tap an aisle to see items
       </p>
-      <div className="grid grid-cols-2 gap-3">
-        {sortedAisles.map((aisle) => (
-          <div
-            key={aisle.number}
-            className="rounded-xl border border-border bg-card p-3 shadow-sm"
-          >
-            <div className="mb-2 flex items-center gap-2">
-              <span className="inline-flex items-center rounded-md bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">
-                Aisle {aisle.number}
-              </span>
-              <span className="text-xs text-muted-foreground">{aisle.items.length}</span>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {aisle.items.map((item) => (
-                <span
-                  key={item}
-                  className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-xs capitalize text-secondary-foreground"
-                >
-                  <Package className="h-3 w-3 text-muted-foreground" />
-                  {item}
-                </span>
-              ))}
-            </div>
+
+      {/* Store floor plan */}
+      <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
+        {/* Entrance label */}
+        <div className="mb-3 flex justify-center">
+          <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+            Entrance
+          </span>
+        </div>
+
+        {/* Grid */}
+        <div className="flex gap-3">
+          {/* Left column */}
+          <div className="flex flex-1 flex-col gap-2">
+            {leftAisles.map((aisle) => (
+              <button
+                key={aisle.number}
+                onClick={() => setSelectedAisle(aisle)}
+                className="group relative flex h-16 items-center justify-center rounded-lg border-2 border-primary/20 bg-primary/5 transition-all hover:border-primary hover:bg-primary/10 active:scale-[0.98]"
+              >
+                <div className="text-center">
+                  <div className="text-xs font-bold text-primary">Aisle {aisle.number}</div>
+                  <div className="text-[10px] text-muted-foreground">{aisle.items.length} items</div>
+                </div>
+              </button>
+            ))}
           </div>
-        ))}
+
+          {/* Walkway */}
+          <div className="flex w-10 flex-col items-center justify-center">
+            <div className="h-full w-px border-l border-dashed border-muted-foreground/30" />
+          </div>
+
+          {/* Right column */}
+          <div className="flex flex-1 flex-col gap-2">
+            {rightAisles.map((aisle) => (
+              <button
+                key={aisle.number}
+                onClick={() => setSelectedAisle(aisle)}
+                className="group relative flex h-16 items-center justify-center rounded-lg border-2 border-primary/20 bg-primary/5 transition-all hover:border-primary hover:bg-primary/10 active:scale-[0.98]"
+              >
+                <div className="text-center">
+                  <div className="text-xs font-bold text-primary">Aisle {aisle.number}</div>
+                  <div className="text-[10px] text-muted-foreground">{aisle.items.length} items</div>
+                </div>
+              </button>
+            ))}
+            {/* Fill empty slots to keep alignment */}
+            {Array.from({ length: maxRows - rightAisles.length }).map((_, i) => (
+              <div key={`empty-${i}`} className="h-16" />
+            ))}
+          </div>
+        </div>
+
+        {/* Checkout label */}
+        <div className="mt-3 flex justify-center">
+          <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+            Checkout
+          </span>
+        </div>
       </div>
-    </div>
+
+      {/* Aisle detail dialog */}
+      <Dialog open={!!selectedAisle} onOpenChange={(open) => !open && setSelectedAisle(null)}>
+        <DialogContent className="max-w-xs">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Package className="h-5 w-5 text-primary" />
+              Aisle {selectedAisle?.number}
+            </DialogTitle>
+            <DialogDescription>
+              {selectedAisle?.items.length} items in this aisle
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
+            {selectedAisle?.items.map((item) => (
+              <span
+                key={item}
+                className="inline-flex items-center rounded-md bg-secondary px-2.5 py-1 text-xs capitalize text-secondary-foreground"
+              >
+                {item}
+              </span>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 };
 
