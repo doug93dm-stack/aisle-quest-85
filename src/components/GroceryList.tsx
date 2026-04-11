@@ -67,6 +67,23 @@ const GroceryList = () => {
     return match ? match.aisle_number : null;
   };
 
+  const lookupGlobalAisle = async (itemName: string): Promise<number | null> => {
+    const normalized = itemName.toLowerCase().trim();
+    const { data, error } = await supabase
+      .from("aisle_map")
+      .select("aisle_number")
+      .eq("item_name", normalized);
+    if (error || !data || data.length === 0) return null;
+    // Return the most common aisle number across all stores
+    const counts: Record<number, number> = {};
+    data.forEach((row) => {
+      counts[row.aisle_number] = (counts[row.aisle_number] || 0) + 1;
+    });
+    return parseInt(
+      Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]
+    );
+  };
+
   const handleStoreChange = (storeId: string) => {
     setSelectedStoreId(storeId);
     // Re-map existing items' aisles when switching stores
