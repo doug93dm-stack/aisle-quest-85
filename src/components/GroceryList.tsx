@@ -27,6 +27,7 @@ interface GroceryItem {
   name: string;
   aisle: number | null;
   checked: boolean;
+  suggestedAisle?: number | null;
 }
 
 const GroceryList = () => {
@@ -67,6 +68,23 @@ const GroceryList = () => {
     return match ? match.aisle_number : null;
   };
 
+  const lookupGlobalAisle = async (itemName: string): Promise<number | null> => {
+    const normalized = itemName.toLowerCase().trim();
+    const { data, error } = await supabase
+      .from("aisle_map")
+      .select("aisle_number")
+      .eq("item_name", normalized);
+    if (error || !data || data.length === 0) return null;
+    // Return the most common aisle number across all stores
+    const counts: Record<number, number> = {};
+    data.forEach((row) => {
+      counts[row.aisle_number] = (counts[row.aisle_number] || 0) + 1;
+    });
+    return parseInt(
+      Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]
+    );
+  };
+
   const handleStoreChange = (storeId: string) => {
     setSelectedStoreId(storeId);
     // Re-map existing items' aisles when switching stores
@@ -87,7 +105,7 @@ const GroceryList = () => {
     setItems(itemsWithAisles.sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999)));
   }
 
-  const addItem = () => {
+  const addItem = async () => {
     const name = inputValue.trim();
     if (!name) return;
     if (!selectedStoreId) {
@@ -98,13 +116,22 @@ const GroceryList = () => {
       toast.error("Item already on your list");
       return;
     }
-    const aisle = lookupAisle(name);
-    const newItem: GroceryItem = { id: crypto.randomUUID(), name, aisle, checked: false };
+    let aisle = lookupAisle(name);
+    let suggestedAisle: number | null = null;
+
+    if (aisle === null) {
+      suggestedAisle = await lookupGlobalAisle(name);
+    }
+
+    const newItem: GroceryItem = { id: crypto.randomUUID(), name, aisle, checked: false, suggestedAisle };
     setItems((prev) =>
       [...prev, newItem].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
     );
     setInputValue("");
     if (aisle === null) {
+      if (suggestedAisle !== null) {
+        setAisleInput(String(suggestedAisle));
+      }
       setAisleDialogItem(newItem);
     }
   };
@@ -359,7 +386,14 @@ const GroceryList = () => {
             </DialogTitle>
             <DialogDescription>
               <span className="capitalize font-medium text-foreground">"{aisleDialogItem?.name}"</span>{" "}
-              isn't in the aisle map for {selectedStoreName ?? "this store"}. What aisle is it in?
+              isn't in the aisle map for {selectedStoreName ?? "this store"}.
+              {aisleDialogItem?.suggestedAisle ? (
+                <span className="block mt-1 text-primary font-medium">
+                  💡 Other stores have it in Aisle {aisleDialogItem.suggestedAisle} — pre-filled below!
+                </span>
+              ) : (
+                " What aisle is it in?"
+              )}
             </DialogDescription>
           </DialogHeader>
           <form
