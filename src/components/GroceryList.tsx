@@ -105,7 +105,7 @@ const GroceryList = () => {
     setItems(itemsWithAisles.sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999)));
   }
 
-  const addItem = () => {
+  const addItem = async () => {
     const name = inputValue.trim();
     if (!name) return;
     if (!selectedStoreId) {
@@ -116,13 +116,22 @@ const GroceryList = () => {
       toast.error("Item already on your list");
       return;
     }
-    const aisle = lookupAisle(name);
-    const newItem: GroceryItem = { id: crypto.randomUUID(), name, aisle, checked: false };
+    let aisle = lookupAisle(name);
+    let suggestedAisle: number | null = null;
+
+    if (aisle === null) {
+      suggestedAisle = await lookupGlobalAisle(name);
+    }
+
+    const newItem: GroceryItem = { id: crypto.randomUUID(), name, aisle, checked: false, suggestedAisle };
     setItems((prev) =>
       [...prev, newItem].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
     );
     setInputValue("");
     if (aisle === null) {
+      if (suggestedAisle !== null) {
+        setAisleInput(String(suggestedAisle));
+      }
       setAisleDialogItem(newItem);
     }
   };
