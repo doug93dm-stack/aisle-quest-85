@@ -386,7 +386,14 @@ const GroceryList = () => {
             </DialogTitle>
             <DialogDescription>
               <span className="capitalize font-medium text-foreground">"{aisleDialogItem?.name}"</span>{" "}
-              isn't in the aisle map for {selectedStoreName ?? "this store"}. What aisle is it in?
+              isn't in the aisle map for {selectedStoreName ?? "this store"}.
+              {aisleDialogItem?.suggestedAisle ? (
+                <span className="block mt-1 text-primary font-medium">
+                  💡 Other stores have it in Aisle {aisleDialogItem.suggestedAisle} — pre-filled below!
+                </span>
+              ) : (
+                " What aisle is it in?"
+              )}
             </DialogDescription>
           </DialogHeader>
           <form
