@@ -365,7 +365,18 @@ const GroceryList = () => {
 
           <TabsContent value="map">
             {selectedStoreId ? (
-              <StoreMap storeId={selectedStoreId} storeName={selectedStoreName ?? ""} activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))} />
+              <StoreMap
+                storeId={selectedStoreId}
+                storeName={selectedStoreName ?? ""}
+                activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))}
+                aisleItemCounts={items.reduce<Record<number, { total: number; remaining: number }>>((acc, item) => {
+                  if (item.aisle === null) return acc;
+                  if (!acc[item.aisle]) acc[item.aisle] = { total: 0, remaining: 0 };
+                  acc[item.aisle].total++;
+                  if (!item.checked) acc[item.aisle].remaining++;
+                  return acc;
+                }, {})}
+              />
             ) : (
               <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
                 <Map className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
