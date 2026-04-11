@@ -209,13 +209,18 @@ const GroceryList = () => {
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="mx-auto max-w-md">
         {/* Header */}
-        <div className="mb-6 text-center">
-          <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5">
-            <ShoppingCart className="h-4 w-4 text-primary" />
-            <span className="text-sm font-medium text-primary">Smart Grocery List</span>
+        <div className="mb-6 flex items-start justify-between">
+          <div className="text-center flex-1">
+            <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5">
+              <ShoppingCart className="h-4 w-4 text-primary" />
+              <span className="text-sm font-medium text-primary">Smart Grocery List</span>
+            </div>
+            <h1 className="text-2xl font-bold text-foreground">What do you need?</h1>
+            <p className="text-sm text-muted-foreground">Items are sorted by aisle for an efficient trip</p>
           </div>
-          <h1 className="text-2xl font-bold text-foreground">What do you need?</h1>
-          <p className="text-sm text-muted-foreground">Items are sorted by aisle for an efficient trip</p>
+          <button onClick={signOut} className="mt-1 p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out">
+            <LogOut className="h-5 w-5" />
+          </button>
         </div>
 
         {/* Store selector */}
