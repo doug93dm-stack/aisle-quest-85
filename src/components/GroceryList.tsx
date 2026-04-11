@@ -32,7 +32,7 @@ interface GroceryItem {
 }
 
 const GroceryList = () => {
-  const [items, setItems] = useState<GroceryItem[]>([]);
+  const { signOut } = useAuth();
   const [inputValue, setInputValue] = useState("");
   const [selectedStoreId, setSelectedStoreId] = useState<string>("");
   const [aisleDialogItem, setAisleDialogItem] = useState<GroceryItem | null>(null);
