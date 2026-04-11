@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, X, Package } from "lucide-react";
+import { Store, Package, ClipboardList } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -14,9 +14,10 @@ interface StoreMapProps {
   storeId: string;
   storeName: string;
   activeAisles?: Set<number>;
+  aisleItemCounts?: Record<number, { total: number; remaining: number }>;
 }
 
-const StoreMap = ({ storeId, storeName, activeAisles }: StoreMapProps) => {
+const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMapProps) => {
   const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
 
   const { data: aisleMap, isLoading } = useQuery({
@@ -87,19 +88,27 @@ const StoreMap = ({ storeId, storeName, activeAisles }: StoreMapProps) => {
           <div className="flex flex-1 flex-col gap-2">
             {leftAisles.map((aisle) => {
               const isActive = activeAisles?.has(aisle.number);
+              const counts = aisleItemCounts?.[aisle.number];
               return (
                 <button
                   key={aisle.number}
                   onClick={() => setSelectedAisle(aisle)}
-                  className={`group relative flex h-16 items-center justify-center rounded-lg border-2 transition-all active:scale-[0.98] ${
+                  className={`group relative flex h-24 w-full items-center justify-center rounded-md border-2 transition-all active:scale-[0.98] ${
                     isActive
                       ? "animate-pulse border-primary bg-primary/20 shadow-[0_0_12px_hsl(var(--primary)/0.4)]"
                       : "border-primary/20 bg-primary/5 hover:border-primary hover:bg-primary/10"
                   }`}
                 >
-                  <div className="text-center">
-                    <div className={`text-xs font-bold ${isActive ? "text-primary" : "text-primary"}`}>Aisle {aisle.number}</div>
-                    <div className="text-[10px] text-muted-foreground">{aisle.items.length} items</div>
+                  <div className="flex flex-col items-center gap-1 text-center">
+                    <div className={`text-xs font-bold text-primary`}>Aisle {aisle.number}</div>
+                    {counts && counts.remaining > 0 ? (
+                      <div className="flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5">
+                        <ClipboardList className="h-3 w-3 text-primary" />
+                        <span className="text-[10px] font-semibold text-primary">{counts.remaining} left</span>
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-muted-foreground">{aisle.items.length} items</div>
+                    )}
                   </div>
                 </button>
               );
@@ -115,19 +124,27 @@ const StoreMap = ({ storeId, storeName, activeAisles }: StoreMapProps) => {
           <div className="flex flex-1 flex-col gap-2">
             {rightAisles.map((aisle) => {
               const isActive = activeAisles?.has(aisle.number);
+              const counts = aisleItemCounts?.[aisle.number];
               return (
                 <button
                   key={aisle.number}
                   onClick={() => setSelectedAisle(aisle)}
-                  className={`group relative flex h-16 items-center justify-center rounded-lg border-2 transition-all active:scale-[0.98] ${
+                  className={`group relative flex h-24 w-full items-center justify-center rounded-md border-2 transition-all active:scale-[0.98] ${
                     isActive
                       ? "animate-pulse border-primary bg-primary/20 shadow-[0_0_12px_hsl(var(--primary)/0.4)]"
                       : "border-primary/20 bg-primary/5 hover:border-primary hover:bg-primary/10"
                   }`}
                 >
-                  <div className="text-center">
+                  <div className="flex flex-col items-center gap-1 text-center">
                     <div className="text-xs font-bold text-primary">Aisle {aisle.number}</div>
-                    <div className="text-[10px] text-muted-foreground">{aisle.items.length} items</div>
+                    {counts && counts.remaining > 0 ? (
+                      <div className="flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5">
+                        <ClipboardList className="h-3 w-3 text-primary" />
+                        <span className="text-[10px] font-semibold text-primary">{counts.remaining} left</span>
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-muted-foreground">{aisle.items.length} items</div>
+                    )}
                   </div>
                 </button>
               );
