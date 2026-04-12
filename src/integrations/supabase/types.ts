@@ -50,24 +50,30 @@ export type Database = {
         Row: {
           aisle_number: number
           created_at: string
+          h: number
           id: string
           store_id: string
+          w: number
           x: number
           y: number
         }
         Insert: {
           aisle_number: number
           created_at?: string
+          h?: number
           id?: string
           store_id: string
+          w?: number
           x?: number
           y?: number
         }
         Update: {
           aisle_number?: number
           created_at?: string
+          h?: number
           id?: string
           store_id?: string
+          w?: number
           x?: number
           y?: number
         }
