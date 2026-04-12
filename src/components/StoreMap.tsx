@@ -20,7 +20,18 @@ interface StoreMapProps {
 }
 
 const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMapProps) => {
+  const queryClient = useQueryClient();
   const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
+
+  const { data: storeData } = useQuery({
+    queryKey: ["store-detail", storeId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("stores").select("*").eq("id", storeId).single();
+      if (error) throw error;
+      return data;
+    },
+  });
 
   const { data: aisleMap, isLoading } = useQuery({
     queryKey: ["aisle-map", storeId],
