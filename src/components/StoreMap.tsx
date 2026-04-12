@@ -19,25 +19,30 @@ interface StoreMapProps {
   aisleItemCounts?: Record<number, { total: number; remaining: number }>;
 }
 
-interface AislePosition {
-  aisle_number: number;
+interface AisleBox {
   x: number;
   y: number;
+  w: number;
+  h: number;
 }
 
-const AISLE_W = 90;
-const AISLE_H = 120;
+const DEFAULT_W = 90;
+const DEFAULT_H = 120;
+const MIN_W = 50;
+const MIN_H = 60;
 const CANVAS_W = 380;
 const CANVAS_H = 500;
+
+type InteractionMode = null | { type: "drag"; aisleNum: number; offsetX: number; offsetY: number }
+  | { type: "resize"; aisleNum: number; startX: number; startY: number; startW: number; startH: number };
 
 const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMapProps) => {
   const queryClient = useQueryClient();
   const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
   const [editMode, setEditMode] = useState(false);
-  const [dragging, setDragging] = useState<number | null>(null);
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [localPositions, setLocalPositions] = useState<Record<number, { x: number; y: number }>>({});
+  const [interaction, setInteraction] = useState<InteractionMode>(null);
+  const [localBoxes, setLocalBoxes] = useState<Record<number, AisleBox>>({});
   const canvasRef = useRef<HTMLDivElement>(null);
 
   const { data: storeData } = useQuery({
@@ -70,11 +75,10 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
         .select("*")
         .eq("store_id", storeId);
       if (error) throw error;
-      return data as AislePosition[];
+      return data;
     },
   });
 
-  // Group items by aisle
   const aisles = (aisleMap ?? []).reduce<Record<number, string[]>>((acc, item) => {
     if (!acc[item.aisle_number]) acc[item.aisle_number] = [];
     acc[item.aisle_number].push(item.item_name);
@@ -85,72 +89,100 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
     .map(([num, items]) => ({ number: parseInt(num), items: items.sort() }))
     .sort((a, b) => a.number - b.number);
 
-  // Generate default grid positions
-  const getDefaultPositions = useCallback(() => {
-    const positions: Record<number, { x: number; y: number }> = {};
+  const getDefaultBoxes = useCallback(() => {
+    const boxes: Record<number, AisleBox> = {};
     const cols = 2;
-    const gapX = (CANVAS_W - cols * AISLE_W) / (cols + 1);
+    const gapX = (CANVAS_W - cols * DEFAULT_W) / (cols + 1);
     const gapY = 16;
     sortedAisles.forEach((aisle, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
-      positions[aisle.number] = {
-        x: gapX + col * (AISLE_W + gapX),
-        y: 40 + row * (AISLE_H + gapY),
+      boxes[aisle.number] = {
+        x: gapX + col * (DEFAULT_W + gapX),
+        y: 40 + row * (DEFAULT_H + gapY),
+        w: DEFAULT_W,
+        h: DEFAULT_H,
       };
     });
-    return positions;
+    return boxes;
   }, [sortedAisles]);
 
-  // Merge saved positions with defaults
   useEffect(() => {
-    const defaults = getDefaultPositions();
+    const defaults = getDefaultBoxes();
     const merged = { ...defaults };
-    (savedPositions ?? []).forEach((p) => {
-      merged[p.aisle_number] = { x: p.x, y: p.y };
+    (savedPositions ?? []).forEach((p: any) => {
+      merged[p.aisle_number] = { x: p.x, y: p.y, w: p.w ?? DEFAULT_W, h: p.h ?? DEFAULT_H };
     });
-    setLocalPositions(merged);
-  }, [savedPositions, getDefaultPositions]);
+    setLocalBoxes(merged);
+  }, [savedPositions, getDefaultBoxes]);
 
   const handlePointerDown = useCallback(
-    (aisleNum: number, e: React.PointerEvent) => {
+    (aisleNum: number, mode: "drag" | "resize", e: React.PointerEvent) => {
       if (!editMode) return;
       e.preventDefault();
+      e.stopPropagation();
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const pos = localPositions[aisleNum];
-      setDragOffset({
-        x: e.clientX - rect.left - (pos?.x ?? 0),
-        y: e.clientY - rect.top - (pos?.y ?? 0),
-      });
-      setDragging(aisleNum);
+      const box = localBoxes[aisleNum];
+      if (!box) return;
+
+      if (mode === "drag") {
+        setInteraction({
+          type: "drag",
+          aisleNum,
+          offsetX: e.clientX - rect.left - box.x,
+          offsetY: e.clientY - rect.top - box.y,
+        });
+      } else {
+        setInteraction({
+          type: "resize",
+          aisleNum,
+          startX: e.clientX,
+          startY: e.clientY,
+          startW: box.w,
+          startH: box.h,
+        });
+      }
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
     },
-    [editMode, localPositions]
+    [editMode, localBoxes]
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent) => {
-      if (dragging === null) return;
+      if (!interaction) return;
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const x = Math.max(0, Math.min(CANVAS_W - AISLE_W, e.clientX - rect.left - dragOffset.x));
-      const y = Math.max(0, Math.min(CANVAS_H - AISLE_H, e.clientY - rect.top - dragOffset.y));
-      setLocalPositions((prev) => ({ ...prev, [dragging]: { x, y } }));
+
+      if (interaction.type === "drag") {
+        const box = localBoxes[interaction.aisleNum];
+        if (!box) return;
+        const x = Math.max(0, Math.min(CANVAS_W - box.w, e.clientX - rect.left - interaction.offsetX));
+        const y = Math.max(0, Math.min(CANVAS_H - box.h, e.clientY - rect.top - interaction.offsetY));
+        setLocalBoxes((prev) => ({ ...prev, [interaction.aisleNum]: { ...prev[interaction.aisleNum], x, y } }));
+      } else {
+        const dx = e.clientX - interaction.startX;
+        const dy = e.clientY - interaction.startY;
+        const w = Math.max(MIN_W, interaction.startW + dx);
+        const h = Math.max(MIN_H, interaction.startH + dy);
+        setLocalBoxes((prev) => ({ ...prev, [interaction.aisleNum]: { ...prev[interaction.aisleNum], w, h } }));
+      }
     },
-    [dragging, dragOffset]
+    [interaction, localBoxes]
   );
 
   const handlePointerUp = useCallback(() => {
-    setDragging(null);
+    setInteraction(null);
   }, []);
 
   const savePositions = async () => {
-    const upserts = Object.entries(localPositions).map(([aisleNum, pos]) => ({
+    const upserts = Object.entries(localBoxes).map(([aisleNum, box]) => ({
       store_id: storeId,
       aisle_number: parseInt(aisleNum),
-      x: pos.x,
-      y: pos.y,
+      x: box.x,
+      y: box.y,
+      w: box.w,
+      h: box.h,
     }));
 
     for (const row of upserts) {
@@ -188,35 +220,21 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
     <>
       <div className="mb-3 flex items-center justify-between">
         <p className="text-xs text-muted-foreground">
-          <span className="font-semibold text-foreground">{storeName}</span> — {editMode ? "drag aisles to rearrange" : "tap an aisle to see items"}
+          <span className="font-semibold text-foreground">{storeName}</span> — {editMode ? "drag to move, corner handle to resize" : "tap an aisle to see items"}
         </p>
         <Button
           variant={editMode ? "default" : "outline"}
           size="sm"
           className="gap-1.5 text-xs"
           onClick={() => {
-            if (editMode) {
-              savePositions();
-            } else {
-              setEditMode(true);
-            }
+            if (editMode) savePositions();
+            else setEditMode(true);
           }}
         >
-          {editMode ? (
-            <>
-              <Lock className="h-3.5 w-3.5" />
-              Save Layout
-            </>
-          ) : (
-            <>
-              <Unlock className="h-3.5 w-3.5" />
-              Edit Layout
-            </>
-          )}
+          {editMode ? <><Lock className="h-3.5 w-3.5" /> Save Layout</> : <><Unlock className="h-3.5 w-3.5" /> Edit Layout</>}
         </Button>
       </div>
 
-      {/* Floor plan canvas */}
       <div
         ref={canvasRef}
         onPointerMove={handlePointerMove}
@@ -224,24 +242,22 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
         className="relative rounded-xl border border-border bg-card shadow-sm overflow-hidden"
         style={{ width: CANVAS_W, height: Math.max(CANVAS_H, sortedAisles.length * 70), touchAction: editMode ? "none" : "auto" }}
       >
-        {/* Entrance label */}
-        <div className="absolute left-1/2 top-2 -translate-x-1/2">
-          <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-            Entrance
-          </span>
+        <div className="absolute left-1/2 top-2 -translate-x-1/2 z-10">
+          <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Entrance</span>
         </div>
 
-        {/* Aisle boxes */}
         {sortedAisles.map((aisle) => {
-          const pos = localPositions[aisle.number] ?? { x: 0, y: 0 };
+          const box = localBoxes[aisle.number] ?? { x: 0, y: 0, w: DEFAULT_W, h: DEFAULT_H };
           const isActive = activeAisles?.has(aisle.number);
           const counts = aisleItemCounts?.[aisle.number];
+          const isBeingInteracted = interaction?.aisleNum === aisle.number;
+
           return (
             <div
               key={aisle.number}
-              onPointerDown={(e) => handlePointerDown(aisle.number, e)}
+              onPointerDown={(e) => handlePointerDown(aisle.number, "drag", e)}
               onClick={() => {
-                if (!editMode && dragging === null) setSelectedAisle(aisle);
+                if (!editMode && !interaction) setSelectedAisle(aisle);
               }}
               className={`absolute flex flex-col items-center justify-center rounded-md border-2 transition-shadow select-none ${
                 editMode
@@ -251,11 +267,11 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
                   : "border-primary/20 bg-primary/5 hover:border-primary hover:bg-primary/10 cursor-pointer"
               }`}
               style={{
-                width: AISLE_W,
-                height: AISLE_H,
-                left: pos.x,
-                top: pos.y,
-                zIndex: dragging === aisle.number ? 50 : 1,
+                width: box.w,
+                height: box.h,
+                left: box.x,
+                top: box.y,
+                zIndex: isBeingInteracted ? 50 : 1,
               }}
             >
               <div className="text-xs font-bold text-primary">Aisle {aisle.number}</div>
@@ -267,19 +283,28 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
               ) : (
                 <div className="mt-1 text-[10px] text-muted-foreground">{aisle.items.length} items</div>
               )}
+
+              {/* Resize handle — bottom-right corner */}
+              {editMode && (
+                <div
+                  onPointerDown={(e) => handlePointerDown(aisle.number, "resize", e)}
+                  className="absolute -bottom-1 -right-1 flex h-5 w-5 cursor-nwse-resize items-center justify-center rounded-sm bg-primary shadow-sm"
+                  title="Drag to resize"
+                >
+                  <svg width="10" height="10" viewBox="0 0 10 10" className="text-primary-foreground">
+                    <path d="M9 1L1 9M9 5L5 9M9 9L9 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                </div>
+              )}
             </div>
           );
         })}
 
-        {/* Checkout label */}
-        <div className="absolute bottom-2 left-1/2 -translate-x-1/2">
-          <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-            Checkout
-          </span>
+        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10">
+          <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Checkout</span>
         </div>
       </div>
 
-      {/* Publish button */}
       <div className="mt-4 flex justify-center">
         {storeData?.published ? (
           <div className="flex items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
@@ -305,7 +330,6 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
         )}
       </div>
 
-      {/* Aisle detail dialog */}
       <Dialog open={!!selectedAisle} onOpenChange={(open) => !open && setSelectedAisle(null)}>
         <DialogContent className="max-w-xs">
           <DialogHeader>
@@ -313,16 +337,11 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
               <Package className="h-5 w-5 text-primary" />
               Aisle {selectedAisle?.number}
             </DialogTitle>
-            <DialogDescription>
-              {selectedAisle?.items.length} items in this aisle
-            </DialogDescription>
+            <DialogDescription>{selectedAisle?.items.length} items in this aisle</DialogDescription>
           </DialogHeader>
           <div className="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
             {selectedAisle?.items.map((item) => (
-              <span
-                key={item}
-                className="inline-flex items-center rounded-md bg-secondary px-2.5 py-1 text-xs capitalize text-secondary-foreground"
-              >
+              <span key={item} className="inline-flex items-center rounded-md bg-secondary px-2.5 py-1 text-xs capitalize text-secondary-foreground">
                 {item}
               </span>
             ))}
