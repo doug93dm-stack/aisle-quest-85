@@ -46,6 +46,41 @@ export type Database = {
           },
         ]
       }
+      aisle_positions: {
+        Row: {
+          aisle_number: number
+          created_at: string
+          id: string
+          store_id: string
+          x: number
+          y: number
+        }
+        Insert: {
+          aisle_number: number
+          created_at?: string
+          id?: string
+          store_id: string
+          x?: number
+          y?: number
+        }
+        Update: {
+          aisle_number?: number
+          created_at?: string
+          id?: string
+          store_id?: string
+          x?: number
+          y?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aisle_positions_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stores: {
         Row: {
           created_at: string
