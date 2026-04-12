@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package, ClipboardList } from "lucide-react";
+import { Store, Package, ClipboardList, Globe } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -18,7 +20,18 @@ interface StoreMapProps {
 }
 
 const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMapProps) => {
+  const queryClient = useQueryClient();
   const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
+
+  const { data: storeData } = useQuery({
+    queryKey: ["store-detail", storeId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("stores").select("*").eq("id", storeId).single();
+      if (error) throw error;
+      return data;
+    },
+  });
 
   const { data: aisleMap, isLoading } = useQuery({
     queryKey: ["aisle-map", storeId],
@@ -162,6 +175,38 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
             Checkout
           </span>
         </div>
+      </div>
+
+      {/* Publish button */}
+      <div className="mt-4 flex justify-center">
+        {storeData?.published ? (
+          <div className="flex items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
+            <Globe className="h-4 w-4" />
+            This store is published & visible to all users
+          </div>
+        ) : (
+          <Button
+            onClick={async () => {
+              setIsPublishing(true);
+              const { error } = await supabase
+                .from("stores")
+                .update({ published: true })
+                .eq("id", storeId);
+              setIsPublishing(false);
+              if (error) {
+                toast.error("Failed to publish store");
+                return;
+              }
+              await queryClient.invalidateQueries({ queryKey: ["store-detail", storeId] });
+              toast.success(`${storeName} is now published and visible to all users!`);
+            }}
+            disabled={isPublishing || sortedAisles.length === 0}
+            className="gap-2"
+          >
+            <Globe className="h-4 w-4" />
+            {isPublishing ? "Publishing..." : "Publish This Store"}
+          </Button>
+        )}
       </div>
 
       {/* Aisle detail dialog */}

@@ -51,16 +51,19 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          published: boolean
         }
         Insert: {
           created_at?: string
           id?: string
           name: string
+          published?: boolean
         }
         Update: {
           created_at?: string
           id?: string
           name?: string
+          published?: boolean
         }
         Relationships: []
       }
