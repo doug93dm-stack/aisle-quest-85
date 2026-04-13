@@ -90,18 +90,21 @@ export type Database = {
       stores: {
         Row: {
           created_at: string
+          created_by: string | null
           id: string
           name: string
           published: boolean
         }
         Insert: {
           created_at?: string
+          created_by?: string | null
           id?: string
           name: string
           published?: boolean
         }
         Update: {
           created_at?: string
+          created_by?: string | null
           id?: string
           name?: string
           published?: boolean
