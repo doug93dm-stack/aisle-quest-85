@@ -222,17 +222,19 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         <p className="text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">{storeName}</span> — {editMode ? "drag to move, corner handle to resize" : "tap an aisle to see items"}
         </p>
-        <Button
-          variant={editMode ? "default" : "outline"}
-          size="sm"
-          className="gap-1.5 text-xs"
-          onClick={() => {
-            if (editMode) savePositions();
-            else setEditMode(true);
-          }}
-        >
-          {editMode ? <><Lock className="h-3.5 w-3.5" /> Save Layout</> : <><Unlock className="h-3.5 w-3.5" /> Edit Layout</>}
-        </Button>
+        {isOwner && (
+          <Button
+            variant={editMode ? "default" : "outline"}
+            size="sm"
+            className="gap-1.5 text-xs"
+            onClick={() => {
+              if (editMode) savePositions();
+              else setEditMode(true);
+            }}
+          >
+            {editMode ? <><Lock className="h-3.5 w-3.5" /> Save Layout</> : <><Unlock className="h-3.5 w-3.5" /> Edit Layout</>}
+          </Button>
+        )}
       </div>
 
       <div
