@@ -313,7 +313,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
             <Globe className="h-4 w-4" />
             This store is published & visible to all users
           </div>
-        ) : (
+        ) : isOwner ? (
           <Button
             onClick={async () => {
               setIsPublishing(true);
@@ -329,7 +329,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
             <Globe className="h-4 w-4" />
             {isPublishing ? "Publishing..." : "Publish This Store"}
           </Button>
-        )}
+        ) : null}
       </div>
 
       <Dialog open={!!selectedAisle} onOpenChange={(open) => !open && setSelectedAisle(null)}>
