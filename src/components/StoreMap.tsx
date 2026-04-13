@@ -15,6 +15,7 @@ import {
 interface StoreMapProps {
   storeId: string;
   storeName: string;
+  isOwner?: boolean;
   activeAisles?: Set<number>;
   aisleItemCounts?: Record<number, { total: number; remaining: number }>;
 }
