@@ -89,32 +89,31 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
     .map(([num, items]) => ({ number: parseInt(num), items: items.sort() }))
     .sort((a, b) => a.number - b.number);
 
-  const getDefaultBoxes = useCallback(() => {
+  // Stable key for aisle numbers to avoid infinite useEffect loops
+  const aisleNumbersKey = sortedAisles.map((a) => a.number).join(",");
+
+  useEffect(() => {
     const boxes: Record<number, AisleBox> = {};
+    const nums = aisleNumbersKey ? aisleNumbersKey.split(",").map(Number) : [];
     const cols = 2;
     const gapX = (CANVAS_W - cols * DEFAULT_W) / (cols + 1);
     const gapY = 16;
-    sortedAisles.forEach((aisle, i) => {
+    nums.forEach((num, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
-      boxes[aisle.number] = {
+      boxes[num] = {
         x: gapX + col * (DEFAULT_W + gapX),
         y: 40 + row * (DEFAULT_H + gapY),
         w: DEFAULT_W,
         h: DEFAULT_H,
       };
     });
-    return boxes;
-  }, [sortedAisles]);
-
-  useEffect(() => {
-    const defaults = getDefaultBoxes();
-    const merged = { ...defaults };
+    const merged = { ...boxes };
     (savedPositions ?? []).forEach((p: any) => {
       merged[p.aisle_number] = { x: p.x, y: p.y, w: p.w ?? DEFAULT_W, h: p.h ?? DEFAULT_H };
     });
     setLocalBoxes(merged);
-  }, [savedPositions, getDefaultBoxes]);
+  }, [savedPositions, aisleNumbersKey]);
 
   const handlePointerDown = useCallback(
     (aisleNum: number, mode: "drag" | "resize", e: React.PointerEvent) => {
