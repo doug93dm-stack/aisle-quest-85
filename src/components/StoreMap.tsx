@@ -37,7 +37,7 @@ const CANVAS_H = 500;
 type InteractionMode = null | { type: "drag"; aisleNum: number; offsetX: number; offsetY: number }
   | { type: "resize"; aisleNum: number; startX: number; startY: number; startW: number; startH: number };
 
-const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMapProps) => {
+const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItemCounts }: StoreMapProps) => {
   const queryClient = useQueryClient();
   const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
