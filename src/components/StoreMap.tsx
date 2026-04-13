@@ -15,6 +15,7 @@ import {
 interface StoreMapProps {
   storeId: string;
   storeName: string;
+  isOwner?: boolean;
   activeAisles?: Set<number>;
   aisleItemCounts?: Record<number, { total: number; remaining: number }>;
 }
@@ -36,7 +37,7 @@ const CANVAS_H = 500;
 type InteractionMode = null | { type: "drag"; aisleNum: number; offsetX: number; offsetY: number }
   | { type: "resize"; aisleNum: number; startX: number; startY: number; startW: number; startH: number };
 
-const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMapProps) => {
+const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItemCounts }: StoreMapProps) => {
   const queryClient = useQueryClient();
   const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -221,17 +222,19 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
         <p className="text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">{storeName}</span> — {editMode ? "drag to move, corner handle to resize" : "tap an aisle to see items"}
         </p>
-        <Button
-          variant={editMode ? "default" : "outline"}
-          size="sm"
-          className="gap-1.5 text-xs"
-          onClick={() => {
-            if (editMode) savePositions();
-            else setEditMode(true);
-          }}
-        >
-          {editMode ? <><Lock className="h-3.5 w-3.5" /> Save Layout</> : <><Unlock className="h-3.5 w-3.5" /> Edit Layout</>}
-        </Button>
+        {isOwner && (
+          <Button
+            variant={editMode ? "default" : "outline"}
+            size="sm"
+            className="gap-1.5 text-xs"
+            onClick={() => {
+              if (editMode) savePositions();
+              else setEditMode(true);
+            }}
+          >
+            {editMode ? <><Lock className="h-3.5 w-3.5" /> Save Layout</> : <><Unlock className="h-3.5 w-3.5" /> Edit Layout</>}
+          </Button>
+        )}
       </div>
 
       <div
@@ -310,7 +313,7 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
             <Globe className="h-4 w-4" />
             This store is published & visible to all users
           </div>
-        ) : (
+        ) : isOwner ? (
           <Button
             onClick={async () => {
               setIsPublishing(true);
@@ -326,7 +329,7 @@ const StoreMap = ({ storeId, storeName, activeAisles, aisleItemCounts }: StoreMa
             <Globe className="h-4 w-4" />
             {isPublishing ? "Publishing..." : "Publish This Store"}
           </Button>
-        )}
+        ) : null}
       </div>
 
       <Dialog open={!!selectedAisle} onOpenChange={(open) => !open && setSelectedAisle(null)}>

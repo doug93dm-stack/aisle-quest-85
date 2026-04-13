@@ -32,7 +32,7 @@ interface GroceryItem {
 }
 
 const GroceryList = () => {
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [selectedStoreId, setSelectedStoreId] = useState<string>("");
@@ -375,6 +375,7 @@ const GroceryList = () => {
               <StoreMap
                 storeId={selectedStoreId}
                 storeName={selectedStoreName ?? ""}
+                isOwner={!!user && stores?.find(s => s.id === selectedStoreId)?.created_by === user.id}
                 activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))}
                 aisleItemCounts={items.reduce<Record<number, { total: number; remaining: number }>>((acc, item) => {
                   if (item.aisle === null) return acc;
