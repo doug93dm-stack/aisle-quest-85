@@ -375,6 +375,7 @@ const GroceryList = () => {
               <StoreMap
                 storeId={selectedStoreId}
                 storeName={selectedStoreName ?? ""}
+                isOwner={!!user && stores?.find(s => s.id === selectedStoreId)?.created_by === user.id}
                 activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))}
                 aisleItemCounts={items.reduce<Record<number, { total: number; remaining: number }>>((acc, item) => {
                   if (item.aisle === null) return acc;
