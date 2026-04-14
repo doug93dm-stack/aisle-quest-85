@@ -211,7 +211,12 @@ const GroceryList = () => {
     return numA - numB;
   });
 
-  const selectedStoreName = stores?.find((s) => s.id === selectedStoreId)?.name;
+  const selectedStore = stores?.find((s) => s.id === selectedStoreId);
+  const selectedStoreName = selectedStore
+    ? selectedStore.suburb
+      ? `${selectedStore.name} - ${selectedStore.suburb}`
+      : selectedStore.name
+    : undefined;
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
