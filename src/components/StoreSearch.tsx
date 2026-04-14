@@ -131,7 +131,7 @@ const StoreSearch = ({ selectedStoreId, onStoreSelect }: StoreSearchProps) => {
                     </span>
                   )}
                   {store.published && (
-                    <span className="ml-auto text-xs text-green-600">Public</span>
+                    <span className="ml-auto text-xs text-primary">Public</span>
                   )}
                 </button>
               ))
