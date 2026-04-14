@@ -23,6 +23,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import StoreMap from "@/components/StoreMap";
 import UserBadges from "@/components/UserBadges";
+import BulkImport from "@/components/BulkImport";
 
 interface GroceryItem {
   id: string;
