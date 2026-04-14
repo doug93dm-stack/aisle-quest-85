@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart, Trash2, Check, MapPin, Store as StoreIcon, Map, LogOut } from "lucide-react";
+import { Plus, ShoppingCart, Trash2, Check, MapPin, Map, LogOut } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import {
@@ -13,13 +13,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import StoreSearch from "@/components/StoreSearch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import StoreMap from "@/components/StoreMap";
 import UserBadges from "@/components/UserBadges";
@@ -217,7 +211,12 @@ const GroceryList = () => {
     return numA - numB;
   });
 
-  const selectedStoreName = stores?.find((s) => s.id === selectedStoreId)?.name;
+  const selectedStore = stores?.find((s) => s.id === selectedStoreId);
+  const selectedStoreName = selectedStore
+    ? selectedStore.suburb
+      ? `${selectedStore.name} - ${selectedStore.suburb}`
+      : selectedStore.name
+    : undefined;
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
@@ -242,24 +241,7 @@ const GroceryList = () => {
           <UserBadges />
         </div>
 
-        {/* Store selector */}
-        <div className="mb-4">
-          <Select value={selectedStoreId} onValueChange={handleStoreChange}>
-            <SelectTrigger className="bg-card">
-              <div className="flex items-center gap-2">
-                <StoreIcon className="h-4 w-4 text-primary" />
-                <SelectValue placeholder="Select your store" />
-              </div>
-            </SelectTrigger>
-            <SelectContent>
-              {stores?.map((store) => (
-                <SelectItem key={store.id} value={store.id}>
-                  {store.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <StoreSearch selectedStoreId={selectedStoreId} onStoreSelect={handleStoreChange} />
 
         {/* Tabs */}
         <Tabs defaultValue="list" className="w-full">
