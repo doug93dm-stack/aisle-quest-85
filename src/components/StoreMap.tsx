@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import VerifyMapButton from "@/components/VerifyMapButton";
 
 interface StoreMapProps {
   storeId: string;
@@ -307,7 +308,10 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         </div>
       </div>
 
-      <div className="mt-4 flex justify-center">
+      <div className="mt-4 flex flex-col items-center gap-2">
+        {storeData?.published && !isOwner && (
+          <VerifyMapButton storeId={storeId} />
+        )}
         {storeData?.published ? (
           <div className="flex items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
             <Globe className="h-4 w-4" />
