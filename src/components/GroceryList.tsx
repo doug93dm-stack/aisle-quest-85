@@ -189,6 +189,18 @@ const GroceryList = () => {
     setItems((prev) => prev.filter((i) => !i.checked));
   };
 
+  const handleBulkImport = (imported: { name: string; aisle: number | null }[]) => {
+    const newItems: GroceryItem[] = imported.map((item) => ({
+      id: crypto.randomUUID(),
+      name: item.name,
+      aisle: item.aisle,
+      checked: false,
+    }));
+    setItems((prev) =>
+      [...prev, ...newItems].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
+    );
+  };
+
   const uncheckedItems = items.filter((i) => !i.checked);
   const checkedItems = items.filter((i) => i.checked);
 
