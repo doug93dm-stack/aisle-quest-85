@@ -293,6 +293,15 @@ const GroceryList = () => {
               <Button type="submit" size="icon" className="shrink-0" disabled={!selectedStoreId}>
                 <Plus className="h-4 w-4" />
               </Button>
+              {selectedStoreId && (
+                <BulkImport
+                  storeId={selectedStoreId}
+                  storeName={selectedStoreName ?? ""}
+                  aisleMap={aisleMap ?? []}
+                  existingItems={items.map((i) => i.name)}
+                  onImport={handleBulkImport}
+                />
+              )}
             </form>
 
             {/* List */}
