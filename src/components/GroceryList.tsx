@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import StoreMap from "@/components/StoreMap";
+import UserBadges from "@/components/UserBadges";
 
 interface GroceryItem {
   id: string;
@@ -221,6 +222,11 @@ const GroceryList = () => {
           <button onClick={signOut} className="mt-1 p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out">
             <LogOut className="h-5 w-5" />
           </button>
+        </div>
+
+        {/* User Badges */}
+        <div className="mb-6">
+          <UserBadges />
         </div>
 
         {/* Store selector */}
