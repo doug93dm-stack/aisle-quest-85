@@ -23,6 +23,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import StoreMap from "@/components/StoreMap";
 import UserBadges from "@/components/UserBadges";
+import BulkImport from "@/components/BulkImport";
 
 interface GroceryItem {
   id: string;
@@ -188,6 +189,18 @@ const GroceryList = () => {
     setItems((prev) => prev.filter((i) => !i.checked));
   };
 
+  const handleBulkImport = (imported: { name: string; aisle: number | null }[]) => {
+    const newItems: GroceryItem[] = imported.map((item) => ({
+      id: crypto.randomUUID(),
+      name: item.name,
+      aisle: item.aisle,
+      checked: false,
+    }));
+    setItems((prev) =>
+      [...prev, ...newItems].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
+    );
+  };
+
   const uncheckedItems = items.filter((i) => !i.checked);
   const checkedItems = items.filter((i) => i.checked);
 
@@ -280,6 +293,15 @@ const GroceryList = () => {
               <Button type="submit" size="icon" className="shrink-0" disabled={!selectedStoreId}>
                 <Plus className="h-4 w-4" />
               </Button>
+              {selectedStoreId && (
+                <BulkImport
+                  storeId={selectedStoreId}
+                  storeName={selectedStoreName ?? ""}
+                  aisleMap={aisleMap ?? []}
+                  existingItems={items.map((i) => i.name)}
+                  onImport={handleBulkImport}
+                />
+              )}
             </form>
 
             {/* List */}
