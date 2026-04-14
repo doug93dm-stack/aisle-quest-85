@@ -236,24 +236,7 @@ const GroceryList = () => {
           <UserBadges />
         </div>
 
-        {/* Store selector */}
-        <div className="mb-4">
-          <Select value={selectedStoreId} onValueChange={handleStoreChange}>
-            <SelectTrigger className="bg-card">
-              <div className="flex items-center gap-2">
-                <StoreIcon className="h-4 w-4 text-primary" />
-                <SelectValue placeholder="Select your store" />
-              </div>
-            </SelectTrigger>
-            <SelectContent>
-              {stores?.map((store) => (
-                <SelectItem key={store.id} value={store.id}>
-                  {store.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <StoreSearch selectedStoreId={selectedStoreId} onStoreSelect={handleStoreChange} />
 
         {/* Tabs */}
         <Tabs defaultValue="list" className="w-full">
