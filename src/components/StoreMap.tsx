@@ -209,7 +209,6 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     );
   }
 
-  const [showSetupDialog, setShowSetupDialog] = useState(false);
 
   const createTemplateAisles = async () => {
     const templateItems: { aisle_number: number; item_name: string }[] = [];
