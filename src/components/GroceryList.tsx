@@ -299,18 +299,6 @@ const GroceryList = () => {
                             className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
                           />
                           <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
-                          {item.aisle === null && (
-                            <button
-                              onClick={() => {
-                                setAisleDialogItem(item);
-                                setAisleInput("");
-                              }}
-                              className="text-accent transition-colors hover:text-primary"
-                              title="Set aisle"
-                            >
-                              <MapPin className="h-4 w-4" />
-                            </button>
-                          )}
                           <button
                             onClick={() => removeItem(item.id)}
                             className="text-muted-foreground/0 transition-colors group-hover:text-destructive"
