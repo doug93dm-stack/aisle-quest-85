@@ -315,6 +315,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
             </PopoverContent>
           </Popover>
         </div>
+        {isOwner && (
           <div className="flex items-center gap-1.5">
             {editMode && (
               <Button
