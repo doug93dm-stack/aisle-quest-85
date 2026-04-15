@@ -4,10 +4,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Award, ShieldCheck, Info } from "lucide-react";
 import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@/components/ui/tooltip";
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from "@/components/ui/popover";
 
 interface BadgeDefinition {
   id: string;
@@ -82,6 +82,7 @@ const UserBadges = () => {
           const unlocked = badge.current >= badge.threshold;
           return (
             <div key={badge.id} className="flex items-start gap-1">
+              {/* Badge icon */}
               <div className="flex flex-col items-center gap-1">
                 <div
                   className={`flex h-12 w-12 items-center justify-center rounded-full border-2 transition-all ${
@@ -100,13 +101,13 @@ const UserBadges = () => {
                   {badge.label}
                 </span>
               </div>
-              <Tooltip>
-                <TooltipTrigger asChild>
+              <Popover>
+                <PopoverTrigger asChild>
                   <button className="mt-1 rounded-full p-0.5 text-muted-foreground/50 hover:text-muted-foreground transition-colors">
                     <Info className="h-3.5 w-3.5" />
                   </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="max-w-[220px] text-center">
+                </PopoverTrigger>
+                <PopoverContent side="bottom" className="max-w-[220px] text-center p-3">
                   {unlocked ? (
                     <p className="text-xs font-medium">{badge.description} ✅</p>
                   ) : (
@@ -119,8 +120,8 @@ const UserBadges = () => {
                       </p>
                     </>
                   )}
-                </TooltipContent>
-              </Tooltip>
+                </PopoverContent>
+              </Popover>
             </div>
           );
         })}
