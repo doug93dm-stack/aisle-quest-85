@@ -1,6 +1,6 @@
 {
-  "name": "Aisle Map",
-  "short_name": "AisleMap",
+  "name": "ShopMap",
+  "short_name": "ShopMap",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
