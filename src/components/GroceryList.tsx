@@ -3,16 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart, Trash2, Check, MapPin, Map, LogOut } from "lucide-react";
+import { Plus, ShoppingCart, Trash2, Check, Map, LogOut } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import StoreSearch from "@/components/StoreSearch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import StoreMap from "@/components/StoreMap";
@@ -25,7 +18,6 @@ interface GroceryItem {
   name: string;
   aisle: number | null;
   checked: boolean;
-  suggestedAisle?: number | null;
 }
 
 const GroceryList = () => {
@@ -33,8 +25,6 @@ const GroceryList = () => {
   const [items, setItems] = useState<GroceryItem[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [selectedStoreId, setSelectedStoreId] = useState<string>("");
-  const [aisleDialogItem, setAisleDialogItem] = useState<GroceryItem | null>(null);
-  const [aisleInput, setAisleInput] = useState("");
   const queryClient = useQueryClient();
 
   const { data: stores } = useQuery({
@@ -137,60 +127,17 @@ const GroceryList = () => {
       return;
     }
     let aisle = lookupAisle(name);
-    let suggestedAisle: number | null = null;
 
     if (aisle === null) {
-      suggestedAisle = await lookupGlobalAisle(name);
+      const suggested = await lookupGlobalAisle(name);
+      if (suggested !== null) aisle = suggested;
     }
 
-    const newItem: GroceryItem = { id: crypto.randomUUID(), name, aisle, checked: false, suggestedAisle };
+    const newItem: GroceryItem = { id: crypto.randomUUID(), name, aisle, checked: false };
     setItems((prev) =>
       [...prev, newItem].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
     );
     setInputValue("");
-    if (aisle === null) {
-      if (suggestedAisle !== null) {
-        setAisleInput(String(suggestedAisle));
-      }
-      setAisleDialogItem(newItem);
-    }
-  };
-
-  const saveAisleMapping = async () => {
-    if (!aisleDialogItem || !selectedStoreId) return;
-    const aisleNum = parseInt(aisleInput);
-    if (isNaN(aisleNum) || aisleNum < 1 || aisleNum > 99) {
-      toast.error("Enter a valid aisle number (1–99)");
-      return;
-    }
-
-    const { error } = await supabase.from("aisle_map").insert({
-      item_name: aisleDialogItem.name.toLowerCase().trim(),
-      aisle_number: aisleNum,
-      store_id: selectedStoreId,
-    });
-
-    if (error) {
-      toast.error("Couldn't save — item may already exist in aisle map");
-      return;
-    }
-
-    setItems((prev) =>
-      prev
-        .map((i) => (i.id === aisleDialogItem.id ? { ...i, aisle: aisleNum } : i))
-        .sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
-    );
-
-    await queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] });
-    toast.success(`"${aisleDialogItem.name}" mapped to Aisle ${aisleNum}`);
-    setAisleDialogItem(null);
-    setAisleInput("");
-  };
-
-  const skipAisleMapping = () => {
-    toast.info(`"${aisleDialogItem?.name}" added — aisle unknown`);
-    setAisleDialogItem(null);
-    setAisleInput("");
   };
 
   const toggleItem = (id: string) => {
@@ -344,18 +291,6 @@ const GroceryList = () => {
                             className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
                           />
                           <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
-                          {item.aisle === null && (
-                            <button
-                              onClick={() => {
-                                setAisleDialogItem(item);
-                                setAisleInput("");
-                              }}
-                              className="text-accent transition-colors hover:text-primary"
-                              title="Set aisle"
-                            >
-                              <MapPin className="h-4 w-4" />
-                            </button>
-                          )}
                           <button
                             onClick={() => removeItem(item.id)}
                             className="text-muted-foreground/0 transition-colors group-hover:text-destructive"
@@ -427,53 +362,6 @@ const GroceryList = () => {
         </Tabs>
       </div>
 
-      {/* Aisle mapping dialog */}
-      <Dialog open={!!aisleDialogItem} onOpenChange={(open) => !open && skipAisleMapping()}>
-        <DialogContent className="max-w-xs">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <MapPin className="h-5 w-5 text-primary" />
-              Set Aisle
-            </DialogTitle>
-            <DialogDescription>
-              <span className="capitalize font-medium text-foreground">"{aisleDialogItem?.name}"</span>{" "}
-              isn't in the aisle map for {selectedStoreName ?? "this store"}.
-              {aisleDialogItem?.suggestedAisle ? (
-                <span className="block mt-1 text-primary font-medium">
-                  💡 Other stores have it in Aisle {aisleDialogItem.suggestedAisle} — pre-filled below!
-                </span>
-              ) : (
-                " What aisle is it in?"
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              saveAisleMapping();
-            }}
-            className="flex flex-col gap-3"
-          >
-            <Input
-              type="number"
-              min={1}
-              max={99}
-              value={aisleInput}
-              onChange={(e) => setAisleInput(e.target.value)}
-              placeholder="Aisle number"
-              autoFocus
-            />
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" className="flex-1" onClick={skipAisleMapping}>
-                Skip
-              </Button>
-              <Button type="submit" className="flex-1">
-                Save
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
 
       <InstallPrompt />
     </div>
