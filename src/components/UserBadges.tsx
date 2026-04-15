@@ -82,6 +82,7 @@ const UserBadges = () => {
           const unlocked = badge.current >= badge.threshold;
           return (
             <div key={badge.id} className="flex items-start gap-1">
+              {/* Badge icon */}
               <div className="flex flex-col items-center gap-1">
                 <div
                   className={`flex h-12 w-12 items-center justify-center rounded-full border-2 transition-all ${
