@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package, ClipboardList, Globe, Lock, Unlock } from "lucide-react";
+import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
@@ -46,6 +46,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   const [interaction, setInteraction] = useState<InteractionMode>(null);
   const [localBoxes, setLocalBoxes] = useState<Record<number, AisleBox>>({});
   const canvasRef = useRef<HTMLDivElement>(null);
+  const [showSetupDialog, setShowSetupDialog] = useState(false);
 
   const { data: storeData } = useQuery({
     queryKey: ["store-detail", storeId],
@@ -208,12 +209,78 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     );
   }
 
+
+  const createTemplateAisles = async () => {
+    const templateItems: { aisle_number: number; item_name: string }[] = [];
+    for (let i = 1; i <= 10; i++) {
+      templateItems.push({ aisle_number: i, item_name: `(unmapped – aisle ${i})` });
+    }
+    const rows = templateItems.map((t) => ({
+      store_id: storeId,
+      aisle_number: t.aisle_number,
+      item_name: t.item_name,
+    }));
+    const { error } = await supabase.from("aisle_map").insert(rows);
+    if (error) {
+      toast.error("Failed to create template");
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+    toast.success("10-aisle template loaded! Arrange them on the floor plan.");
+    setShowSetupDialog(false);
+    setEditMode(true);
+  };
+
+  const createScratchAisles = async () => {
+    // Create 1 starter aisle so the map canvas appears with edit mode
+    const { error } = await supabase.from("aisle_map").insert({
+      store_id: storeId,
+      aisle_number: 1,
+      item_name: "(unmapped – aisle 1)",
+    });
+    if (error) {
+      toast.error("Failed to start mapping");
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+    toast.success("Aisle 1 created! Add more aisles as you map the store.");
+    setShowSetupDialog(false);
+    setEditMode(true);
+  };
+
   if (sortedAisles.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
-        <Store className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-        <p className="text-sm text-muted-foreground">No aisle data for {storeName} yet</p>
-      </div>
+      <>
+        <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
+          <Store className="mx-auto mb-4 h-12 w-12 text-muted-foreground/40" />
+          <p className="mb-1 text-sm text-muted-foreground">No aisle data for {storeName} yet</p>
+          {isOwner && (
+            <Button size="lg" className="mt-4 gap-2" onClick={() => setShowSetupDialog(true)}>
+              <MapPin className="h-5 w-5" />
+              Start Mapping This Store
+            </Button>
+          )}
+        </div>
+
+        <Dialog open={showSetupDialog} onOpenChange={setShowSetupDialog}>
+          <DialogContent className="max-w-xs">
+            <DialogHeader>
+              <DialogTitle>How do you want to start?</DialogTitle>
+              <DialogDescription>Choose a starting point for your floor plan.</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-3 pt-2">
+              <Button variant="outline" className="h-auto flex-col gap-1 py-4" onClick={createScratchAisles}>
+                <span className="text-sm font-semibold">Start from Scratch</span>
+                <span className="text-xs text-muted-foreground">Begin with a single aisle and add more</span>
+              </Button>
+              <Button variant="outline" className="h-auto flex-col gap-1 py-4" onClick={createTemplateAisles}>
+                <span className="text-sm font-semibold">Use a Standard Template</span>
+                <span className="text-xs text-muted-foreground">Load a basic 10-aisle layout to rearrange</span>
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </>
     );
   }
 
