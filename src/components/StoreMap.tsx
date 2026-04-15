@@ -279,14 +279,6 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     setEditMode(true);
   };
 
-  // Auto-load universal template for empty stores
-  useEffect(() => {
-    if (sortedAisles.length === 0 && isOwner && !autoSeededRef.current && !autoSeeding) {
-      autoSeededRef.current = true;
-      setAutoSeeding(true);
-      createUniversalTemplate().finally(() => setAutoSeeding(false));
-    }
-  }, [sortedAisles.length, isOwner]);
 
   if (sortedAisles.length === 0) {
     return (
