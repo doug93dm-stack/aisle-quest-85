@@ -101,13 +101,13 @@ const UserBadges = () => {
                   {badge.label}
                 </span>
               </div>
-              <Tooltip>
-                <TooltipTrigger asChild>
+              <Popover>
+                <PopoverTrigger asChild>
                   <button className="mt-1 rounded-full p-0.5 text-muted-foreground/50 hover:text-muted-foreground transition-colors">
                     <Info className="h-3.5 w-3.5" />
                   </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="max-w-[220px] text-center">
+                </PopoverTrigger>
+                <PopoverContent side="bottom" className="max-w-[220px] text-center p-3">
                   {unlocked ? (
                     <p className="text-xs font-medium">{badge.description} ✅</p>
                   ) : (
@@ -120,8 +120,8 @@ const UserBadges = () => {
                       </p>
                     </>
                   )}
-                </TooltipContent>
-              </Tooltip>
+                </PopoverContent>
+              </Popover>
             </div>
           );
         })}
