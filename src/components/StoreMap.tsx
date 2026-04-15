@@ -1,7 +1,12 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin, PlusCircle, X } from "lucide-react";
+import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin, PlusCircle, X, HelpCircle } from "lucide-react";
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
