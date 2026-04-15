@@ -370,53 +370,6 @@ const GroceryList = () => {
         </Tabs>
       </div>
 
-      {/* Aisle mapping dialog */}
-      <Dialog open={!!aisleDialogItem} onOpenChange={(open) => !open && skipAisleMapping()}>
-        <DialogContent className="max-w-xs">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <MapPin className="h-5 w-5 text-primary" />
-              Set Aisle
-            </DialogTitle>
-            <DialogDescription>
-              <span className="capitalize font-medium text-foreground">"{aisleDialogItem?.name}"</span>{" "}
-              isn't in the aisle map for {selectedStoreName ?? "this store"}.
-              {aisleDialogItem?.suggestedAisle ? (
-                <span className="block mt-1 text-primary font-medium">
-                  💡 Other stores have it in Aisle {aisleDialogItem.suggestedAisle} — pre-filled below!
-                </span>
-              ) : (
-                " What aisle is it in?"
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              saveAisleMapping();
-            }}
-            className="flex flex-col gap-3"
-          >
-            <Input
-              type="number"
-              min={1}
-              max={99}
-              value={aisleInput}
-              onChange={(e) => setAisleInput(e.target.value)}
-              placeholder="Aisle number"
-              autoFocus
-            />
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" className="flex-1" onClick={skipAisleMapping}>
-                Skip
-              </Button>
-              <Button type="submit" className="flex-1">
-                Save
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
 
       <InstallPrompt />
     </div>
