@@ -226,7 +226,7 @@ const GroceryList = () => {
           <div className="text-center flex-1">
             <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5">
               <ShoppingCart className="h-4 w-4 text-primary" />
-              <span className="text-sm font-medium text-primary">Smart Grocery List</span>
+              <span className="text-sm font-medium text-primary">ShopMap</span>
             </div>
             <h1 className="text-2xl font-bold text-foreground">What do you need?</h1>
             <p className="text-sm text-muted-foreground">Items are sorted by aisle for an efficient trip</p>
