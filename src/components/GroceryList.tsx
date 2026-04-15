@@ -135,60 +135,17 @@ const GroceryList = () => {
       return;
     }
     let aisle = lookupAisle(name);
-    let suggestedAisle: number | null = null;
 
     if (aisle === null) {
-      suggestedAisle = await lookupGlobalAisle(name);
+      const suggested = await lookupGlobalAisle(name);
+      if (suggested !== null) aisle = suggested;
     }
 
-    const newItem: GroceryItem = { id: crypto.randomUUID(), name, aisle, checked: false, suggestedAisle };
+    const newItem: GroceryItem = { id: crypto.randomUUID(), name, aisle, checked: false };
     setItems((prev) =>
       [...prev, newItem].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
     );
     setInputValue("");
-    if (aisle === null) {
-      if (suggestedAisle !== null) {
-        setAisleInput(String(suggestedAisle));
-      }
-      setAisleDialogItem(newItem);
-    }
-  };
-
-  const saveAisleMapping = async () => {
-    if (!aisleDialogItem || !selectedStoreId) return;
-    const aisleNum = parseInt(aisleInput);
-    if (isNaN(aisleNum) || aisleNum < 1 || aisleNum > 99) {
-      toast.error("Enter a valid aisle number (1–99)");
-      return;
-    }
-
-    const { error } = await supabase.from("aisle_map").insert({
-      item_name: aisleDialogItem.name.toLowerCase().trim(),
-      aisle_number: aisleNum,
-      store_id: selectedStoreId,
-    });
-
-    if (error) {
-      toast.error("Couldn't save — item may already exist in aisle map");
-      return;
-    }
-
-    setItems((prev) =>
-      prev
-        .map((i) => (i.id === aisleDialogItem.id ? { ...i, aisle: aisleNum } : i))
-        .sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
-    );
-
-    await queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] });
-    toast.success(`"${aisleDialogItem.name}" mapped to Aisle ${aisleNum}`);
-    setAisleDialogItem(null);
-    setAisleInput("");
-  };
-
-  const skipAisleMapping = () => {
-    toast.info(`"${aisleDialogItem?.name}" added — aisle unknown`);
-    setAisleDialogItem(null);
-    setAisleInput("");
   };
 
   const toggleItem = (id: string) => {
