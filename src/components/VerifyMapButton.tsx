@@ -33,12 +33,10 @@ const VerifyMapButton = ({ storeId }: VerifyMapButtonProps) => {
   const { data: verifyCount = 0 } = useQuery({
     queryKey: ["store-verify-count", storeId],
     queryFn: async () => {
-      const { count, error } = await supabase
-        .from("store_verifications")
-        .select("*", { count: "exact", head: true })
-        .eq("store_id", storeId);
+      const { data, error } = await supabase
+        .rpc("get_store_verification_count", { p_store_id: storeId });
       if (error) throw error;
-      return count ?? 0;
+      return data ?? 0;
     },
   });
 
