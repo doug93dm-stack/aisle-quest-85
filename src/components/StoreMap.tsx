@@ -46,6 +46,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   const [interaction, setInteraction] = useState<InteractionMode>(null);
   const [localBoxes, setLocalBoxes] = useState<Record<number, AisleBox>>({});
   const canvasRef = useRef<HTMLDivElement>(null);
+  const [showSetupDialog, setShowSetupDialog] = useState(false);
 
   const { data: storeData } = useQuery({
     queryKey: ["store-detail", storeId],
