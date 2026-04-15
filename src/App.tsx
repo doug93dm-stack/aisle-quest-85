@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import Index from "./pages/Index.tsx";
 import Auth from "./pages/Auth.tsx";
 import NotFound from "./pages/NotFound.tsx";
+import SwUpdateBanner from "./components/SwUpdateBanner";
 
 const queryClient = new QueryClient();
 
@@ -19,6 +20,7 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
+    <SwUpdateBanner />
     <TooltipProvider delayDuration={200} skipDelayDuration={500}>
       <Toaster />
       <Sonner />
