@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin } from "lucide-react";
+import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin, PlusCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
@@ -291,17 +291,42 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
           <span className="font-semibold text-foreground">{storeName}</span> — {editMode ? "drag to move, corner handle to resize" : "tap an aisle to see items"}
         </p>
         {isOwner && (
-          <Button
-            variant={editMode ? "default" : "outline"}
-            size="sm"
-            className="gap-1.5 text-xs"
-            onClick={() => {
-              if (editMode) savePositions();
-              else setEditMode(true);
-            }}
-          >
-            {editMode ? <><Lock className="h-3.5 w-3.5" /> Save Layout</> : <><Unlock className="h-3.5 w-3.5" /> Edit Layout</>}
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {editMode && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1 text-xs"
+                onClick={async () => {
+                  const nextAisle = Math.max(...sortedAisles.map((a) => a.number), 0) + 1;
+                  const { error } = await supabase.from("aisle_map").insert({
+                    store_id: storeId,
+                    aisle_number: nextAisle,
+                    item_name: `(unmapped – aisle ${nextAisle})`,
+                  });
+                  if (error) {
+                    toast.error("Failed to add aisle");
+                    return;
+                  }
+                  await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+                  toast.success(`Aisle ${nextAisle} added!`);
+                }}
+              >
+                <PlusCircle className="h-3.5 w-3.5" /> Add Aisle
+              </Button>
+            )}
+            <Button
+              variant={editMode ? "default" : "outline"}
+              size="sm"
+              className="gap-1.5 text-xs"
+              onClick={() => {
+                if (editMode) savePositions();
+                else setEditMode(true);
+              }}
+            >
+              {editMode ? <><Lock className="h-3.5 w-3.5" /> Save Layout</> : <><Unlock className="h-3.5 w-3.5" /> Edit Layout</>}
+            </Button>
+          </div>
         )}
       </div>
 
