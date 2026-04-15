@@ -20,6 +20,7 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
+    <SwUpdateBanner />
     <TooltipProvider delayDuration={200} skipDelayDuration={500}>
       <Toaster />
       <Sonner />
