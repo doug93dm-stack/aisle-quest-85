@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { Award, ShieldCheck } from "lucide-react";
+import { Award, ShieldCheck, Info } from "lucide-react";
 import {
   Tooltip,
   TooltipTrigger,
