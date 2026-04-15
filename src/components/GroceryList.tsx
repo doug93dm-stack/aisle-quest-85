@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
@@ -84,11 +84,32 @@ const GroceryList = () => {
     );
   };
 
+  const seedingRef = useRef<Set<string>>(new Set());
+
+  const seedUniversalTemplate = async (storeId: string) => {
+    if (seedingRef.current.has(storeId)) return;
+    seedingRef.current.add(storeId);
+    const templateRows = [];
+    for (let i = 1; i <= 10; i++) {
+      templateRows.push({ store_id: storeId, aisle_number: i, item_name: `(unmapped – aisle ${i})` });
+    }
+    templateRows.push({ store_id: storeId, aisle_number: 0, item_name: "(produce zone)" });
+    const { error } = await supabase.from("aisle_map").insert(templateRows);
+    if (!error) {
+      await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+    }
+  };
+
+  // Auto-seed universal template for stores with no aisle data
+  useEffect(() => {
+    if (selectedStoreId && aisleMap && aisleMap.length === 0) {
+      seedUniversalTemplate(selectedStoreId);
+    }
+  }, [selectedStoreId, aisleMap]);
+
   const handleStoreChange = (storeId: string) => {
     setSelectedStoreId(storeId);
-    // Re-map existing items' aisles when switching stores
     setItems((prev) => prev.map((item) => ({ ...item, aisle: null })));
-    // We'll re-lookup after aisleMap updates
   };
 
   // Re-lookup aisles when aisleMap changes (e.g. after store switch)

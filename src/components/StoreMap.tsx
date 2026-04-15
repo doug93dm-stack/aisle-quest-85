@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin, PlusCircle, X, HelpCircle, Trash2, Plus } from "lucide-react";
+import { Store, Package, ClipboardList, Globe, Lock, Unlock, PlusCircle, X, HelpCircle, Plus } from "lucide-react";
 import {
   Popover,
   PopoverTrigger,
@@ -52,8 +52,9 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   const [interaction, setInteraction] = useState<InteractionMode>(null);
   const [localBoxes, setLocalBoxes] = useState<Record<number, AisleBox>>({});
   const canvasRef = useRef<HTMLDivElement>(null);
-  const [showSetupDialog, setShowSetupDialog] = useState(false);
   const [newItemName, setNewItemName] = useState("");
+  const [autoSeeding, setAutoSeeding] = useState(false);
+  const autoSeededRef = useRef(false);
 
   const { data: storeData } = useQuery({
     queryKey: ["store-detail", storeId],
@@ -124,6 +125,15 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     });
     setLocalBoxes(merged);
   }, [savedPositions, aisleNumbersKey]);
+
+  // Auto-load universal template for empty stores
+  useEffect(() => {
+    if (sortedAisles.length === 0 && isOwner && !autoSeededRef.current && !autoSeeding) {
+      autoSeededRef.current = true;
+      setAutoSeeding(true);
+      createUniversalTemplate().finally(() => setAutoSeeding(false));
+    }
+  }, [sortedAisles.length, isOwner]);
 
   const handlePointerDown = useCallback(
     (aisleNum: number, mode: "drag" | "resize", e: React.PointerEvent) => {
@@ -269,16 +279,18 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     setEditMode(true);
   };
 
+
   if (sortedAisles.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
         <Store className="mx-auto mb-4 h-12 w-12 text-muted-foreground/40" />
-        <p className="mb-1 text-sm text-muted-foreground">No aisle data for {storeName} yet</p>
-        {isOwner && (
-          <Button size="lg" className="mt-4 gap-2" onClick={createUniversalTemplate}>
-            <MapPin className="h-5 w-5" />
-            Load Universal Template
-          </Button>
+        {autoSeeding ? (
+          <div className="flex flex-col items-center gap-2">
+            <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            <p className="text-sm text-muted-foreground">Loading universal template…</p>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">No aisle data for {storeName} yet</p>
         )}
       </div>
     );
