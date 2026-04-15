@@ -17,6 +17,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import VerifyMapButton from "@/components/VerifyMapButton";
+import { Input } from "@/components/ui/input";
 
 interface StoreMapProps {
   storeId: string;
