@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin, PlusCircle, X, HelpCircle } from "lucide-react";
+import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin, PlusCircle, X, HelpCircle, Trash2, Plus } from "lucide-react";
 import {
   Popover,
   PopoverTrigger,
@@ -17,6 +17,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import VerifyMapButton from "@/components/VerifyMapButton";
+import { Input } from "@/components/ui/input";
 
 interface StoreMapProps {
   storeId: string;
@@ -52,6 +53,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   const [localBoxes, setLocalBoxes] = useState<Record<number, AisleBox>>({});
   const canvasRef = useRef<HTMLDivElement>(null);
   const [showSetupDialog, setShowSetupDialog] = useState(false);
+  const [newItemName, setNewItemName] = useState("");
 
   const { data: storeData } = useQuery({
     queryKey: ["store-detail", storeId],
@@ -488,7 +490,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         ) : null}
       </div>
 
-      <Dialog open={!!selectedAisle} onOpenChange={(open) => !open && setSelectedAisle(null)}>
+      <Dialog open={!!selectedAisle} onOpenChange={(open) => { if (!open) { setSelectedAisle(null); setNewItemName(""); } }}>
         <DialogContent className="max-w-xs">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -499,11 +501,69 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
           </DialogHeader>
           <div className="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
             {selectedAisle?.items.map((item) => (
-              <span key={item} className="inline-flex items-center rounded-md bg-secondary px-2.5 py-1 text-xs capitalize text-secondary-foreground">
+              <span key={item} className="inline-flex items-center gap-1 rounded-md bg-secondary px-2.5 py-1 text-xs capitalize text-secondary-foreground">
                 {item}
+                {isOwner && (
+                  <button
+                    onClick={async () => {
+                      const { error } = await supabase
+                        .from("aisle_map")
+                        .delete()
+                        .eq("store_id", storeId)
+                        .eq("aisle_number", selectedAisle.number)
+                        .eq("item_name", item);
+                      if (error) { toast.error("Failed to remove item"); return; }
+                      await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+                      setSelectedAisle((prev) =>
+                        prev ? { ...prev, items: prev.items.filter((i) => i !== item) } : null
+                      );
+                      toast.success(`"${item}" removed from Aisle ${selectedAisle.number}`);
+                    }}
+                    className="ml-0.5 rounded-full p-0.5 hover:bg-destructive/20 hover:text-destructive transition-colors"
+                    title="Remove item"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
               </span>
             ))}
           </div>
+          {isOwner && selectedAisle && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const name = newItemName.trim().toLowerCase();
+                if (!name) return;
+                if (selectedAisle.items.includes(name)) {
+                  toast.error("Item already in this aisle");
+                  return;
+                }
+                const { error } = await supabase.from("aisle_map").insert({
+                  store_id: storeId,
+                  aisle_number: selectedAisle.number,
+                  item_name: name,
+                });
+                if (error) { toast.error("Failed to add item"); return; }
+                await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+                setSelectedAisle((prev) =>
+                  prev ? { ...prev, items: [...prev.items, name].sort() } : null
+                );
+                setNewItemName("");
+                toast.success(`"${name}" added to Aisle ${selectedAisle.number}`);
+              }}
+              className="flex gap-2 pt-1"
+            >
+              <Input
+                value={newItemName}
+                onChange={(e) => setNewItemName(e.target.value)}
+                placeholder="Add item to this aisle..."
+                className="flex-1 text-sm"
+              />
+              <Button type="submit" size="icon" className="shrink-0">
+                <Plus className="h-4 w-4" />
+              </Button>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
     </>
