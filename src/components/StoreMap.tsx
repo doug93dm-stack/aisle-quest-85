@@ -217,11 +217,14 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   }
 
 
-  const createTemplateAisles = async () => {
+  const createUniversalTemplate = async () => {
     const templateItems: { aisle_number: number; item_name: string }[] = [];
     for (let i = 1; i <= 10; i++) {
       templateItems.push({ aisle_number: i, item_name: `(unmapped – aisle ${i})` });
     }
+    // Aisle 0 = Produce zone, Aisle 99 = Checkouts zone
+    templateItems.push({ aisle_number: 0, item_name: "(produce zone)" });
+
     const rows = templateItems.map((t) => ({
       store_id: storeId,
       aisle_number: t.aisle_number,
@@ -232,62 +235,52 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       toast.error("Failed to create template");
       return;
     }
-    await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
-    toast.success("10-aisle template loaded! Arrange them on the floor plan.");
-    setShowSetupDialog(false);
-    setEditMode(true);
-  };
 
-  const createScratchAisles = async () => {
-    // Create 1 starter aisle so the map canvas appears with edit mode
-    const { error } = await supabase.from("aisle_map").insert({
-      store_id: storeId,
-      aisle_number: 1,
-      item_name: "(unmapped – aisle 1)",
-    });
-    if (error) {
-      toast.error("Failed to start mapping");
-      return;
+    // Position produce at top, 10 aisles in a 2-col grid, checkouts label at bottom
+    const positions: { store_id: string; aisle_number: number; x: number; y: number; w: number; h: number }[] = [];
+    // Produce zone — wide bar near entrance
+    positions.push({ store_id: storeId, aisle_number: 0, x: 40, y: 40, w: 300, h: 50 });
+    // 10 aisles in 2 columns
+    const cols = 2;
+    const aisleW = 90;
+    const aisleH = 120;
+    const gapX = (CANVAS_W - cols * aisleW) / (cols + 1);
+    const startY = 110;
+    const gapY = 16;
+    for (let i = 0; i < 10; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      positions.push({
+        store_id: storeId,
+        aisle_number: i + 1,
+        x: gapX + col * (aisleW + gapX),
+        y: startY + row * (aisleH + gapY),
+        w: aisleW,
+        h: aisleH,
+      });
     }
+    for (const pos of positions) {
+      await supabase.from("aisle_positions").upsert(pos, { onConflict: "store_id,aisle_number" });
+    }
+
     await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
-    toast.success("Aisle 1 created! Add more aisles as you map the store.");
-    setShowSetupDialog(false);
+    await queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
+    toast.success("Universal template loaded! Customize the layout in edit mode.");
     setEditMode(true);
   };
 
   if (sortedAisles.length === 0) {
     return (
-      <>
-        <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
-          <Store className="mx-auto mb-4 h-12 w-12 text-muted-foreground/40" />
-          <p className="mb-1 text-sm text-muted-foreground">No aisle data for {storeName} yet</p>
-          {isOwner && (
-            <Button size="lg" className="mt-4 gap-2" onClick={() => setShowSetupDialog(true)}>
-              <MapPin className="h-5 w-5" />
-              Start Mapping This Store
-            </Button>
-          )}
-        </div>
-
-        <Dialog open={showSetupDialog} onOpenChange={setShowSetupDialog}>
-          <DialogContent className="max-w-xs">
-            <DialogHeader>
-              <DialogTitle>How do you want to start?</DialogTitle>
-              <DialogDescription>Choose a starting point for your floor plan.</DialogDescription>
-            </DialogHeader>
-            <div className="flex flex-col gap-3 pt-2">
-              <Button variant="outline" className="h-auto flex-col gap-1 py-4" onClick={createScratchAisles}>
-                <span className="text-sm font-semibold">Start from Scratch</span>
-                <span className="text-xs text-muted-foreground">Begin with a single aisle and add more</span>
-              </Button>
-              <Button variant="outline" className="h-auto flex-col gap-1 py-4" onClick={createTemplateAisles}>
-                <span className="text-sm font-semibold">Use a Standard Template</span>
-                <span className="text-xs text-muted-foreground">Load a basic 10-aisle layout to rearrange</span>
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      </>
+      <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
+        <Store className="mx-auto mb-4 h-12 w-12 text-muted-foreground/40" />
+        <p className="mb-1 text-sm text-muted-foreground">No aisle data for {storeName} yet</p>
+        {isOwner && (
+          <Button size="lg" className="mt-4 gap-2" onClick={createUniversalTemplate}>
+            <MapPin className="h-5 w-5" />
+            Load Universal Template
+          </Button>
+        )}
+      </div>
     );
   }
 
