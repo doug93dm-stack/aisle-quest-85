@@ -34,7 +34,6 @@ const GroceryList = () => {
   const [inputValue, setInputValue] = useState("");
   const [selectedStoreId, setSelectedStoreId] = useState<string>("");
   const queryClient = useQueryClient();
-  const queryClient = useQueryClient();
 
   const { data: stores } = useQuery({
     queryKey: ["stores"],
