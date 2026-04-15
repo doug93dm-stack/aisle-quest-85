@@ -18,7 +18,6 @@ interface GroceryItem {
   name: string;
   aisle: number | null;
   checked: boolean;
-  suggestedAisle?: number | null;
 }
 
 const GroceryList = () => {
