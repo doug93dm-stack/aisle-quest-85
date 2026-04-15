@@ -389,7 +389,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 zIndex: isBeingInteracted ? 50 : 1,
               }}
             >
-              <div className="text-xs font-bold text-primary">Aisle {aisle.number}</div>
+              <div className="text-xs font-bold text-primary">{aisle.number === 0 ? "Produce" : `Aisle ${aisle.number}`}</div>
               {counts && counts.remaining > 0 ? (
                 <div className="mt-1 flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5">
                   <ClipboardList className="h-3 w-3 text-primary" />
