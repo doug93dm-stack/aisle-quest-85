@@ -271,9 +271,6 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   };
 
   // Auto-load universal template for empty stores
-  const [autoSeeding, setAutoSeeding] = useState(false);
-  const autoSeededRef = useRef(false);
-
   useEffect(() => {
     if (sortedAisles.length === 0 && isOwner && !autoSeededRef.current && !autoSeeding) {
       autoSeededRef.current = true;
