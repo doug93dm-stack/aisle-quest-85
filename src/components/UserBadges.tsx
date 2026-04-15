@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { Award, ShieldCheck } from "lucide-react";
+import { Award, ShieldCheck, Info } from "lucide-react";
 import {
   Tooltip,
   TooltipTrigger,
@@ -72,7 +73,7 @@ const UserBadges = () => {
   if (!user) return null;
 
   return (
-    <div className="flex flex-col items-center gap-3">
+    <div className="flex flex-col items-center gap-2">
       <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         Badges
       </span>
@@ -101,40 +102,23 @@ const UserBadges = () => {
                   </span>
                 </div>
               </TooltipTrigger>
-              <TooltipContent side="bottom" className="max-w-[200px] text-center">
+              <TooltipContent side="bottom" className="max-w-[220px] text-center">
                 {unlocked ? (
                   <p className="text-xs font-medium">{badge.description} ✅</p>
                 ) : (
-                  <p className="text-xs">{badge.unlockedHint}</p>
+                  <>
+                    <p className="text-xs font-medium">{badge.unlockedHint}</p>
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      {badge.id === "founding-architect"
+                        ? "Create a store → Map aisles → Publish"
+                        : "Search a published store → Tap \"This Map is Accurate\""}
+                    </p>
+                  </>
                 )}
               </TooltipContent>
             </Tooltip>
           );
         })}
-      </div>
-
-      {/* How-to prompts for locked badges */}
-      <div className="flex flex-col gap-1.5 w-full max-w-xs">
-        {publishedCount < 3 && (
-          <div className="rounded-lg border border-dashed border-muted-foreground/20 bg-muted/20 px-3 py-2 text-center">
-            <p className="text-[11px] font-medium text-muted-foreground">
-              🏗️ Earn <span className="text-yellow-600 dark:text-yellow-400 font-bold">Founding Architect</span>
-            </p>
-            <p className="text-[10px] text-muted-foreground/70 mt-0.5">
-              Create a store → Map the aisles → Hit "Publish" to share it. Do this 3 times!
-            </p>
-          </div>
-        )}
-        {verificationCount < 10 && (
-          <div className="rounded-lg border border-dashed border-muted-foreground/20 bg-muted/20 px-3 py-2 text-center">
-            <p className="text-[11px] font-medium text-muted-foreground">
-              🛡️ Earn <span className="text-yellow-600 dark:text-yellow-400 font-bold">Community Auditor</span>
-            </p>
-            <p className="text-[10px] text-muted-foreground/70 mt-0.5">
-              Search for a published store → Open its map → Tap "This Map is Accurate" to verify. Verify 10 maps!
-            </p>
-          </div>
-        )}
       </div>
     </div>
   );
