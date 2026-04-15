@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin, PlusCircle } from "lucide-react";
+import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin, PlusCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
@@ -377,6 +377,41 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 </div>
               ) : (
                 <div className="mt-1 text-[10px] text-muted-foreground">{aisle.items.length} items</div>
+              )}
+
+              {/* Delete handle — top-right corner */}
+              {editMode && (
+                <button
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    const { error: err1 } = await supabase
+                      .from("aisle_map")
+                      .delete()
+                      .eq("store_id", storeId)
+                      .eq("aisle_number", aisle.number);
+                    const { error: err2 } = await supabase
+                      .from("aisle_positions")
+                      .delete()
+                      .eq("store_id", storeId)
+                      .eq("aisle_number", aisle.number);
+                    if (err1 || err2) {
+                      toast.error("Failed to remove aisle");
+                      return;
+                    }
+                    setLocalBoxes((prev) => {
+                      const next = { ...prev };
+                      delete next[aisle.number];
+                      return next;
+                    });
+                    await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+                    await queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
+                    toast.success(`Aisle ${aisle.number} removed`);
+                  }}
+                  className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/80"
+                  title="Remove aisle"
+                >
+                  <X className="h-3 w-3" />
+                </button>
               )}
 
               {/* Resize handle — bottom-right corner */}
