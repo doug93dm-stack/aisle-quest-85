@@ -1,7 +1,12 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin, PlusCircle, X } from "lucide-react";
+import { Store, Package, ClipboardList, Globe, Lock, Unlock, MapPin, PlusCircle, X, HelpCircle } from "lucide-react";
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
@@ -287,9 +292,29 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   return (
     <>
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-xs text-muted-foreground">
-          <span className="font-semibold text-foreground">{storeName}</span> — {editMode ? "drag to move, corner handle to resize" : "tap an aisle to see items"}
-        </p>
+        <div className="flex items-center gap-1.5">
+          <p className="text-xs text-muted-foreground flex-1">
+            <span className="font-semibold text-foreground">{storeName}</span> — {editMode ? "drag to move, corner handle to resize" : "tap an aisle to see items"}
+          </p>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button className="rounded-full p-1 text-muted-foreground/60 hover:text-muted-foreground transition-colors" title="How to map">
+                <HelpCircle className="h-4 w-4" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent side="bottom" align="end" className="max-w-[280px] p-3 text-xs space-y-2">
+              <p className="font-semibold text-foreground">How to Map a Store</p>
+              <div className="space-y-1.5 text-muted-foreground">
+                <p><span className="font-medium text-foreground">1. Create a store</span> — Search for your store or create a new one from the store selector.</p>
+                <p><span className="font-medium text-foreground">2. Start mapping</span> — Tap "Start Mapping This Store" and choose a template or start from scratch.</p>
+                <p><span className="font-medium text-foreground">3. Add aisles</span> — In edit mode, tap "+ Add Aisle" to add new aisles. Remove with the ✕ button.</p>
+                <p><span className="font-medium text-foreground">4. Arrange layout</span> — Drag aisles to move them. Use the corner handle to resize.</p>
+                <p><span className="font-medium text-foreground">5. Map items</span> — Switch to the Grocery List tab, add items, and assign them to aisles when prompted.</p>
+                <p><span className="font-medium text-foreground">6. Save & publish</span> — Tap "Save Layout" to keep your arrangement, then "Publish" to share with others.</p>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
         {isOwner && (
           <div className="flex items-center gap-1.5">
             {editMode && (
