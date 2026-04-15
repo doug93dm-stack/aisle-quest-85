@@ -77,46 +77,51 @@ const UserBadges = () => {
       <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         Badges
       </span>
-      <div className="flex gap-4">
+      <div className="flex gap-6">
         {badges.map((badge) => {
           const unlocked = badge.current >= badge.threshold;
           return (
-            <Tooltip key={badge.id}>
-              <TooltipTrigger asChild>
-                <div className="flex flex-col items-center gap-1">
-                  <div
-                    className={`flex h-12 w-12 items-center justify-center rounded-full border-2 transition-all ${
-                      unlocked
-                        ? "border-yellow-400 bg-yellow-400/20 text-yellow-500 shadow-[0_0_12px_hsl(45,100%,50%,0.3)]"
-                        : "border-muted bg-muted/30 text-muted-foreground/40"
-                    }`}
-                  >
-                    {badge.icon}
-                  </div>
-                  <span
-                    className={`text-[10px] font-semibold ${
-                      unlocked ? "text-yellow-600 dark:text-yellow-400" : "text-muted-foreground/50"
-                    }`}
-                  >
-                    {badge.label}
-                  </span>
+            <div key={badge.id} className="flex items-start gap-1">
+              <div className="flex flex-col items-center gap-1">
+                <div
+                  className={`flex h-12 w-12 items-center justify-center rounded-full border-2 transition-all ${
+                    unlocked
+                      ? "border-yellow-400 bg-yellow-400/20 text-yellow-500 shadow-[0_0_12px_hsl(45,100%,50%,0.3)]"
+                      : "border-muted bg-muted/30 text-muted-foreground/40"
+                  }`}
+                >
+                  {badge.icon}
                 </div>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="max-w-[220px] text-center">
-                {unlocked ? (
-                  <p className="text-xs font-medium">{badge.description} ✅</p>
-                ) : (
-                  <>
-                    <p className="text-xs font-medium">{badge.unlockedHint}</p>
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      {badge.id === "founding-architect"
-                        ? "Create a store → Map aisles → Publish"
-                        : "Search a published store → Tap \"This Map is Accurate\""}
-                    </p>
-                  </>
-                )}
-              </TooltipContent>
-            </Tooltip>
+                <span
+                  className={`text-[10px] font-semibold ${
+                    unlocked ? "text-yellow-600 dark:text-yellow-400" : "text-muted-foreground/50"
+                  }`}
+                >
+                  {badge.label}
+                </span>
+              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button className="mt-1 rounded-full p-0.5 text-muted-foreground/50 hover:text-muted-foreground transition-colors">
+                    <Info className="h-3.5 w-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="max-w-[220px] text-center">
+                  {unlocked ? (
+                    <p className="text-xs font-medium">{badge.description} ✅</p>
+                  ) : (
+                    <>
+                      <p className="text-xs font-medium">{badge.unlockedHint}</p>
+                      <p className="text-[10px] text-muted-foreground mt-1">
+                        {badge.id === "founding-architect"
+                          ? "Create a store → Map aisles → Publish"
+                          : "Search a published store → Tap \"This Map is Accurate\""}
+                      </p>
+                    </>
+                  )}
+                </TooltipContent>
+              </Tooltip>
+            </div>
           );
         })}
       </div>
