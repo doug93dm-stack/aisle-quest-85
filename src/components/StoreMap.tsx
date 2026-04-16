@@ -36,10 +36,14 @@ interface AisleBox {
 
 const DEFAULT_W = 90;
 const DEFAULT_H = 120;
+const LABEL_W = 100;
+const LABEL_H = 28;
 const MIN_W = 50;
 const MIN_H = 60;
 const CANVAS_W = 380;
 const CANVAS_H = 500;
+const ENTRANCE_KEY = -1;
+const CHECKOUT_KEY = -2;
 
 type InteractionMode = null | { type: "drag"; aisleNum: number; offsetX: number; offsetY: number }
   | { type: "resize"; aisleNum: number; startX: number; startY: number; startW: number; startH: number };
@@ -119,6 +123,10 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         h: DEFAULT_H,
       };
     });
+    // Default positions for Entrance and Checkout labels
+    boxes[ENTRANCE_KEY] = { x: CANVAS_W / 2 - LABEL_W / 2, y: 4, w: LABEL_W, h: LABEL_H };
+    boxes[CHECKOUT_KEY] = { x: CANVAS_W / 2 - LABEL_W / 2, y: Math.max(CANVAS_H, nums.length * 70) - LABEL_H - 4, w: LABEL_W, h: LABEL_H };
+
     const merged = { ...boxes };
     (savedPositions ?? []).forEach((p: any) => {
       merged[p.aisle_number] = { x: p.x, y: p.y, w: p.w ?? DEFAULT_W, h: p.h ?? DEFAULT_H };
@@ -369,9 +377,21 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         className="relative rounded-xl border border-border bg-card shadow-sm overflow-hidden"
         style={{ width: CANVAS_W, height: Math.max(CANVAS_H, sortedAisles.length * 70), touchAction: "pan-y" }}
       >
-        <div className="absolute left-1/2 top-2 -translate-x-1/2 z-10">
-          <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Entrance</span>
-        </div>
+        {/* Entrance label */}
+        {(() => {
+          const entranceBox = localBoxes[ENTRANCE_KEY];
+          if (!entranceBox) return null;
+          const isBeingDragged = interaction?.aisleNum === ENTRANCE_KEY;
+          return (
+            <div
+              onPointerDown={(e) => editMode && handlePointerDown(ENTRANCE_KEY, "drag", e)}
+              className={`absolute z-10 flex items-center justify-center ${editMode ? "cursor-grab active:cursor-grabbing border border-dashed border-muted-foreground/40 rounded-md" : ""}`}
+              style={{ left: entranceBox.x, top: entranceBox.y, width: entranceBox.w, height: entranceBox.h, touchAction: editMode ? "none" : "auto", zIndex: isBeingDragged ? 50 : 10 }}
+            >
+              <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Entrance</span>
+            </div>
+          );
+        })()}
 
         {sortedAisles.map((aisle) => {
           const box = localBoxes[aisle.number] ?? { x: 0, y: 0, w: DEFAULT_W, h: DEFAULT_H };
@@ -463,9 +483,21 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
           );
         })}
 
-        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10">
-          <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Checkout</span>
-        </div>
+        {/* Checkout label */}
+        {(() => {
+          const checkoutBox = localBoxes[CHECKOUT_KEY];
+          if (!checkoutBox) return null;
+          const isBeingDragged = interaction?.aisleNum === CHECKOUT_KEY;
+          return (
+            <div
+              onPointerDown={(e) => editMode && handlePointerDown(CHECKOUT_KEY, "drag", e)}
+              className={`absolute z-10 flex items-center justify-center ${editMode ? "cursor-grab active:cursor-grabbing border border-dashed border-muted-foreground/40 rounded-md" : ""}`}
+              style={{ left: checkoutBox.x, top: checkoutBox.y, width: checkoutBox.w, height: checkoutBox.h, touchAction: editMode ? "none" : "auto", zIndex: isBeingDragged ? 50 : 10 }}
+            >
+              <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Checkout</span>
+            </div>
+          );
+        })()}
       </div>
 
       <div className={`flex flex-col items-center gap-2 ${editMode ? "mt-4 pb-24" : "mt-4"}`}>
