@@ -12,6 +12,7 @@ import StoreMap from "@/components/StoreMap";
 import UserBadges from "@/components/UserBadges";
 import BulkImport from "@/components/BulkImport";
 import InstallPrompt from "@/components/InstallPrompt";
+import { useCategoryLookup } from "@/hooks/useCategoryLookup";
 
 interface GroceryItem {
   id: string;
@@ -50,11 +51,12 @@ const GroceryList = () => {
     enabled: !!selectedStoreId,
   });
 
+  const { smartLookupAisle, learnBrandCategory, findCategoryForItem } = useCategoryLookup(
+    aisleMap?.map((a) => ({ aisle_number: a.aisle_number, item_name: a.item_name }))
+  );
+
   const lookupAisle = (itemName: string): number | null => {
-    if (!aisleMap) return null;
-    const normalized = itemName.toLowerCase().trim();
-    const match = aisleMap.find((a) => a.item_name === normalized);
-    return match ? match.aisle_number : null;
+    return smartLookupAisle(itemName);
   };
 
   const lookupGlobalAisle = async (itemName: string): Promise<number | null> => {

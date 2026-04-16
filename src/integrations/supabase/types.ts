@@ -87,6 +87,48 @@ export type Database = {
           },
         ]
       }
+      brand_categories: {
+        Row: {
+          brand_name: string
+          category: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          brand_name: string
+          category: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          brand_name?: string
+          category?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      keyword_categories: {
+        Row: {
+          category: string
+          created_at: string
+          id: string
+          keyword: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          id?: string
+          keyword: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          id?: string
+          keyword?: string
+        }
+        Relationships: []
+      }
       store_verifications: {
         Row: {
           created_at: string
