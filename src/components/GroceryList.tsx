@@ -235,7 +235,9 @@ const GroceryList = () => {
           <UserBadges />
         </div>
 
-        <StoreSearch selectedStoreId={selectedStoreId} onStoreSelect={handleStoreChange} />
+        <div ref={storeSearchRef}>
+          <StoreSearch selectedStoreId={selectedStoreId} onStoreSelect={handleStoreChange} />
+        </div>
 
         {/* Tabs */}
         <Tabs defaultValue="list" className="w-full">
