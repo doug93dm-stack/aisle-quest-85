@@ -12,6 +12,7 @@ import StoreMap from "@/components/StoreMap";
 import UserBadges from "@/components/UserBadges";
 import BulkImport from "@/components/BulkImport";
 import InstallPrompt from "@/components/InstallPrompt";
+import { useCategoryLookup } from "@/hooks/useCategoryLookup";
 
 interface GroceryItem {
   id: string;
