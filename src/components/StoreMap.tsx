@@ -407,7 +407,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
               onClick={() => {
                 if (!editMode && !interaction) setSelectedAisle(aisle);
               }}
-              className={`absolute flex flex-col items-center justify-center rounded-md border-2 transition-shadow select-none ${
+              className={`absolute flex items-center justify-center rounded-md border-2 transition-shadow select-none overflow-hidden ${
                 editMode
                   ? "cursor-grab active:cursor-grabbing border-dashed border-primary/40 bg-primary/10"
                   : isActive
@@ -423,15 +423,31 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 touchAction: editMode ? "none" : "auto",
               }}
             >
-              <div className="text-xs font-bold text-primary">{aisle.number === 0 ? "Produce" : `Aisle ${aisle.number}`}</div>
-              {counts && counts.remaining > 0 ? (
-                <div className="mt-1 flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5">
-                  <ClipboardList className="h-3 w-3 text-primary" />
-                  <span className="text-[10px] font-semibold text-primary">{counts.remaining} left</span>
-                </div>
-              ) : (
-                <div className="mt-1 text-[10px] text-muted-foreground">{aisle.items.length} items</div>
-              )}
+              {(() => {
+                const label = aisle.number === 0 ? "Produce" : `Aisle ${aisle.number}`;
+                const shortLabel = aisle.number === 0 ? "P" : String(aisle.number);
+                const isNarrow = box.w < 55;
+                const isTiny = box.w < 38;
+                const isShort = box.h < 50;
+                const fontSize = Math.max(8, Math.min(12, box.w / 7, box.h / 5));
+                const subFontSize = Math.max(7, fontSize - 2);
+
+                return (
+                  <div className="flex flex-col items-center justify-center text-center" style={{ fontSize, lineHeight: 1.2 }}>
+                    <div className="font-bold text-primary whitespace-nowrap">
+                      {isTiny ? shortLabel : isNarrow ? (aisle.number === 0 ? "P" : `A${aisle.number}`) : label}
+                    </div>
+                    {!isShort && counts && counts.remaining > 0 ? (
+                      <div className="mt-0.5 flex items-center gap-0.5 rounded-full bg-primary/15 px-1 py-0.5">
+                        <ClipboardList style={{ width: subFontSize, height: subFontSize }} className="text-primary" />
+                        <span className="font-semibold text-primary" style={{ fontSize: subFontSize }}>{counts.remaining}</span>
+                      </div>
+                    ) : !isShort && !isTiny ? (
+                      <div className="text-muted-foreground" style={{ fontSize: subFontSize }}>{aisle.items.length} items</div>
+                    ) : null}
+                  </div>
+                );
+              })()}
 
               {/* Delete handle — top-right corner */}
               {editMode && (
