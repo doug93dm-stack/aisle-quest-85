@@ -240,7 +240,14 @@ const GroceryList = () => {
         </div>
 
         {/* Tabs */}
-        <Tabs defaultValue="list" className="w-full">
+        <Tabs value={activeTab} onValueChange={(v) => {
+          if (v === "map" && !selectedStoreId) {
+            toast("Please select a store first");
+            storeSearchRef.current?.scrollIntoView({ behavior: "smooth" });
+            return;
+          }
+          setActiveTab(v);
+        }} className="w-full">
           <TabsList className="mb-4 grid w-full grid-cols-2">
             <TabsTrigger value="list" className="flex items-center gap-2">
               <ShoppingCart className="h-4 w-4" />
