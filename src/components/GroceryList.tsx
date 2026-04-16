@@ -373,23 +373,32 @@ const GroceryList = () => {
 
           <TabsContent value="map">
             {selectedStoreId ? (
-              <StoreMap
-                storeId={selectedStoreId}
-                storeName={selectedStoreName ?? ""}
-                isOwner={!!user && stores?.find(s => s.id === selectedStoreId)?.created_by === user.id}
-                activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))}
-                aisleItemCounts={items.reduce<Record<number, { total: number; remaining: number }>>((acc, item) => {
-                  if (item.aisle === null) return acc;
-                  if (!acc[item.aisle]) acc[item.aisle] = { total: 0, remaining: 0 };
-                  acc[item.aisle].total++;
-                  if (!item.checked) acc[item.aisle].remaining++;
-                  return acc;
-                }, {})}
-              />
+              <MapErrorBoundary onReset={() => queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] })}>
+                <StoreMap
+                  storeId={selectedStoreId}
+                  storeName={selectedStoreName ?? ""}
+                  isOwner={!!user && stores?.find(s => s.id === selectedStoreId)?.created_by === user.id}
+                  activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))}
+                  aisleItemCounts={items.reduce<Record<number, { total: number; remaining: number }>>((acc, item) => {
+                    if (item.aisle === null) return acc;
+                    if (!acc[item.aisle]) acc[item.aisle] = { total: 0, remaining: 0 };
+                    acc[item.aisle].total++;
+                    if (!item.checked) acc[item.aisle].remaining++;
+                    return acc;
+                  }, {})}
+                />
+              </MapErrorBoundary>
             ) : (
               <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
                 <Map className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-                <p className="text-sm text-muted-foreground">Select a store to view its map</p>
+                <p className="text-sm font-medium text-foreground mb-1">Please select a store to view the map</p>
+                <p className="text-xs text-muted-foreground mb-4">Search for your store above to get started</p>
+                <Button variant="outline" size="sm" onClick={() => {
+                  setActiveTab("list");
+                  storeSearchRef.current?.scrollIntoView({ behavior: "smooth" });
+                }}>
+                  Select a Store
+                </Button>
               </div>
             )}
           </TabsContent>
