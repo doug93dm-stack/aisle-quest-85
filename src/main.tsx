@@ -19,6 +19,13 @@ if (isPreviewHost || isInIframe) {
   navigator.serviceWorker?.getRegistrations().then((registrations) => {
     registrations.forEach((r) => r.unregister());
   });
+} else if ("serviceWorker" in navigator) {
+  // Periodically check for SW updates every 60s so installed PWAs get fresh content
+  setInterval(() => {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      registrations.forEach((r) => r.update());
+    });
+  }, 60 * 1000);
 }
 
 createRoot(document.getElementById("root")!).render(<App />);
