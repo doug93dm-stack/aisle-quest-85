@@ -1,9 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, Component, type ReactNode, type ErrorInfo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart, Trash2, Check, Map, LogOut } from "lucide-react";
+import { Plus, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import StoreSearch from "@/components/StoreSearch";
@@ -13,6 +13,27 @@ import UserBadges from "@/components/UserBadges";
 import BulkImport from "@/components/BulkImport";
 import InstallPrompt from "@/components/InstallPrompt";
 import { useCategoryLookup } from "@/hooks/useCategoryLookup";
+
+class MapErrorBoundary extends Component<{ children: ReactNode; onReset?: () => void }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(error: Error, info: ErrorInfo) { console.error("StoreMap error:", error, info); }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-xl border border-dashed border-destructive/30 bg-card p-8 text-center">
+          <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-destructive/60" />
+          <p className="text-sm font-medium text-foreground mb-1">Map not found</p>
+          <p className="text-xs text-muted-foreground mb-4">Something went wrong loading this store map.</p>
+          <Button variant="outline" size="sm" onClick={() => { this.setState({ hasError: false }); this.props.onReset?.(); }}>
+            Try again
+          </Button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 interface GroceryItem {
   id: string;
