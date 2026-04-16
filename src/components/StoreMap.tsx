@@ -367,7 +367,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         className="relative rounded-xl border border-border bg-card shadow-sm overflow-hidden"
-        style={{ width: CANVAS_W, height: Math.max(CANVAS_H, sortedAisles.length * 70), touchAction: editMode ? "none" : "auto" }}
+        style={{ width: CANVAS_W, height: Math.max(CANVAS_H, sortedAisles.length * 70), touchAction: "pan-y" }}
       >
         <div className="absolute left-1/2 top-2 -translate-x-1/2 z-10">
           <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Entrance</span>
@@ -399,6 +399,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 left: box.x,
                 top: box.y,
                 zIndex: isBeingInteracted ? 50 : 1,
+                touchAction: editMode ? "none" : "auto",
               }}
             >
               <div className="text-xs font-bold text-primary">{aisle.number === 0 ? "Produce" : `Aisle ${aisle.number}`}</div>
@@ -467,7 +468,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         </div>
       </div>
 
-      <div className="mt-4 flex flex-col items-center gap-2">
+      <div className={`flex flex-col items-center gap-2 ${editMode ? "mt-4 pb-24" : "mt-4"}`}>
         {storeData?.published && !isOwner && (
           <VerifyMapButton storeId={storeId} />
         )}
