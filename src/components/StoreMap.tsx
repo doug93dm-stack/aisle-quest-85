@@ -195,6 +195,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     // Snapshot current aisle numbers into the draft
     setDraftAisleNumbers(dbAisleNumbers);
     setDraftDeletedAisles(new Set());
+    setUndoStack([]);
     setEditMode(true);
   };
 
@@ -202,11 +203,20 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     setEditMode(false);
     setDraftAisleNumbers(null);
     setDraftDeletedAisles(new Set());
+    setUndoStack([]);
     try { localStorage.removeItem(draftStorageKey(storeId)); } catch {}
     // Force a re-sync from DB
     queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
     queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
     toast("Changes discarded");
+  };
+
+  const undoLastMove = () => {
+    if (undoStack.length === 0) return;
+    const previous = undoStack[undoStack.length - 1];
+    setLocalBoxes(previous);
+    setUndoStack((prev) => prev.slice(0, -1));
+    toast(`Undid last move (${undoStack.length - 1} left)`);
   };
 
   const recoverDraft = () => {
