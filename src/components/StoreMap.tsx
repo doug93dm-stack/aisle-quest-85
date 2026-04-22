@@ -293,13 +293,12 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       if (!interaction) return;
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const canvasHeight = rect.height;
 
       if (interaction.type === "drag") {
         const box = localBoxes[interaction.aisleNum];
         if (!box) return;
-        const x = Math.max(0, Math.min(CANVAS_W - box.w, e.clientX - rect.left - interaction.offsetX));
-        const y = Math.max(0, Math.min(canvasHeight - box.h, e.clientY - rect.top - interaction.offsetY));
+        const x = Math.max(0, Math.min(FLOOR_W - box.w, e.clientX - rect.left - interaction.offsetX));
+        const y = Math.max(0, Math.min(FLOOR_H - box.h, e.clientY - rect.top - interaction.offsetY));
         setLocalBoxes((prev) => ({ ...prev, [interaction.aisleNum]: { ...prev[interaction.aisleNum], x, y } }));
       } else {
         const dx = e.clientX - interaction.startX;
