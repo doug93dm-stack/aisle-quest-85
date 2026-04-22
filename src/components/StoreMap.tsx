@@ -578,12 +578,27 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         </div>
       )}
 
+      {(() => null)()}
       <div
         ref={canvasRef}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         className="relative rounded-xl border border-border bg-card shadow-sm overflow-hidden"
-        style={{ width: CANVAS_W, height: Math.max(CANVAS_H, sortedAisles.length * 70), touchAction: "pan-y" }}
+        style={{
+          width: CANVAS_W,
+          height: (() => {
+            // Fit canvas to the actual content (lowest box bottom) plus padding.
+            // In edit mode, keep extra headroom so users can drag elements lower.
+            const boxes = Object.values(localBoxes);
+            const contentBottom = boxes.length
+              ? Math.max(...boxes.map((b) => b.y + b.h))
+              : 0;
+            const padding = editMode ? 120 : 24;
+            const minHeight = editMode ? CANVAS_H : 200;
+            return Math.max(minHeight, contentBottom + padding);
+          })(),
+          touchAction: "pan-y",
+        }}
       >
         {/* Entrance label */}
         {(() => {
