@@ -502,14 +502,17 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 onClick={() => {
                   const current = draftAisleNumbers ?? dbAisleNumbers;
                   const nextAisle = Math.max(...current, 0) + 1;
-                  const cols = 2;
-                  const gapX = (CANVAS_W - cols * DEFAULT_W) / (cols + 1);
-                  const idx = current.length;
-                  const col = idx % cols;
-                  const row = Math.floor(idx / cols);
+                  // Drop new aisle near the center of the floor so it's visible in the viewport
+                  const scroller = canvasRef.current?.parentElement;
+                  const scrollLeft = scroller?.scrollLeft ?? FLOOR_W / 2 - 100;
+                  const scrollTop = scroller?.scrollTop ?? FLOOR_H / 2 - 100;
+                  const viewW = scroller?.clientWidth ?? 380;
+                  const viewH = scroller?.clientHeight ?? 500;
+                  // Stagger so multiple new aisles don't overlap
+                  const offset = (current.length % 6) * 12;
                   const newBox: AisleBox = {
-                    x: gapX + col * (DEFAULT_W + gapX),
-                    y: 40 + row * (DEFAULT_H + 16),
+                    x: Math.max(0, Math.min(FLOOR_W - DEFAULT_W, scrollLeft + viewW / 2 - DEFAULT_W / 2 + offset)),
+                    y: Math.max(0, Math.min(FLOOR_H - DEFAULT_H, scrollTop + viewH / 2 - DEFAULT_H / 2 + offset)),
                     w: DEFAULT_W,
                     h: DEFAULT_H,
                   };
