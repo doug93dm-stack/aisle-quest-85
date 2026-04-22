@@ -512,6 +512,18 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 variant="ghost"
                 size="sm"
                 className="gap-1 text-xs"
+                onClick={undoLastMove}
+                disabled={undoStack.length === 0}
+                title={undoStack.length === 0 ? "Nothing to undo" : `Undo last move (${undoStack.length} available)`}
+              >
+                <Undo2 className="h-3.5 w-3.5" /> Undo{undoStack.length > 0 ? ` (${undoStack.length})` : ""}
+              </Button>
+            )}
+            {editMode && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1 text-xs"
                 onClick={cancelEdit}
               >
                 <XCircle className="h-3.5 w-3.5" /> Cancel
