@@ -40,12 +40,8 @@ const LABEL_W = 100;
 const LABEL_H = 28;
 const MIN_W = 28;
 const MIN_H = 28;
-// Fixed floor plan dimensions — the inner pannable canvas. Map never grows beyond this.
-const FLOOR_W = 2000;
-const FLOOR_H = 2000;
-// Legacy aliases — kept so existing layout math (default grid) stays consistent.
-const CANVAS_W = FLOOR_W;
-const CANVAS_H = FLOOR_H;
+const CANVAS_W = 380;
+const CANVAS_H = 500;
 const ENTRANCE_KEY = -1;
 const CHECKOUT_KEY = -2;
 
@@ -68,8 +64,6 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   // Undo stack — keeps last 3 box snapshots taken before each drag/resize
   const [undoStack, setUndoStack] = useState<Record<number, AisleBox>[]>([]);
   const canvasRef = useRef<HTMLDivElement>(null);
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const didCenterRef = useRef(false);
   const [newItemName, setNewItemName] = useState("");
   const [autoSeeding, setAutoSeeding] = useState(false);
   const autoSeededRef = useRef(false);
@@ -164,31 +158,22 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
 
     const boxes: Record<number, AisleBox> = {};
     const nums = aisleNumbersKey ? aisleNumbersKey.split(",").map(Number) : [];
-    // Seed aisles in a centered grid block (not spread across the full 2000px floor)
     const cols = 2;
-    const blockW = 380;
-    const blockX = (FLOOR_W - blockW) / 2;
-    const gapX = (blockW - cols * DEFAULT_W) / (cols + 1);
+    const gapX = (CANVAS_W - cols * DEFAULT_W) / (cols + 1);
     const gapY = 16;
-    const startY = FLOOR_H / 2 - 200;
     nums.forEach((num, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
       boxes[num] = {
-        x: blockX + gapX + col * (DEFAULT_W + gapX),
-        y: startY + row * (DEFAULT_H + gapY),
+        x: gapX + col * (DEFAULT_W + gapX),
+        y: 40 + row * (DEFAULT_H + gapY),
         w: DEFAULT_W,
         h: DEFAULT_H,
       };
     });
-    // Center Entrance and Checkout markers on the floor as anchor points
-    boxes[ENTRANCE_KEY] = { x: FLOOR_W / 2 - LABEL_W / 2, y: startY - LABEL_H - 16, w: LABEL_W, h: LABEL_H };
-    boxes[CHECKOUT_KEY] = {
-      x: FLOOR_W / 2 - LABEL_W / 2,
-      y: startY + Math.ceil(nums.length / cols) * (DEFAULT_H + gapY) + 16,
-      w: LABEL_W,
-      h: LABEL_H,
-    };
+    // Default positions for Entrance and Checkout labels
+    boxes[ENTRANCE_KEY] = { x: CANVAS_W / 2 - LABEL_W / 2, y: 4, w: LABEL_W, h: LABEL_H };
+    boxes[CHECKOUT_KEY] = { x: CANVAS_W / 2 - LABEL_W / 2, y: Math.max(CANVAS_H, nums.length * 70) - LABEL_H - 4, w: LABEL_W, h: LABEL_H };
 
     const merged = { ...boxes };
     (savedPositions ?? []).forEach((p: any) => {
@@ -295,12 +280,13 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       if (!interaction) return;
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
+      const canvasHeight = rect.height;
 
       if (interaction.type === "drag") {
         const box = localBoxes[interaction.aisleNum];
         if (!box) return;
-        const x = Math.max(0, Math.min(FLOOR_W - box.w, e.clientX - rect.left - interaction.offsetX));
-        const y = Math.max(0, Math.min(FLOOR_H - box.h, e.clientY - rect.top - interaction.offsetY));
+        const x = Math.max(0, Math.min(CANVAS_W - box.w, e.clientX - rect.left - interaction.offsetX));
+        const y = Math.max(0, Math.min(canvasHeight - box.h, e.clientY - rect.top - interaction.offsetY));
         setLocalBoxes((prev) => ({ ...prev, [interaction.aisleNum]: { ...prev[interaction.aisleNum], x, y } }));
       } else {
         const dx = e.clientX - interaction.startX;
@@ -388,18 +374,6 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     toast.success("Floor plan layout saved!");
   };
 
-  // Center the scroll viewport on the floor's center on first render
-  useEffect(() => {
-    if (didCenterRef.current) return;
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    if (sortedAisles.length === 0) return;
-    // Center on the entrance/checkout anchor area (middle of floor)
-    scroller.scrollLeft = (FLOOR_W - scroller.clientWidth) / 2;
-    scroller.scrollTop = (FLOOR_H - scroller.clientHeight) / 2 - 100;
-    didCenterRef.current = true;
-  }, [sortedAisles.length]);
-
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -428,26 +402,24 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       return;
     }
 
-    // Position produce at top, 10 aisles in a 2-col grid — centered on the floor.
+    // Position produce at top, 10 aisles in a 2-col grid, checkouts label at bottom
     const positions: { store_id: string; aisle_number: number; x: number; y: number; w: number; h: number }[] = [];
+    // Produce zone — wide bar near entrance
+    positions.push({ store_id: storeId, aisle_number: 0, x: 40, y: 40, w: 300, h: 50 });
+    // 10 aisles in 2 columns
     const cols = 2;
     const aisleW = 90;
     const aisleH = 120;
-    const blockW = 380;
-    const blockX = (FLOOR_W - blockW) / 2;
-    const gapX = (blockW - cols * aisleW) / (cols + 1);
+    const gapX = (CANVAS_W - cols * aisleW) / (cols + 1);
+    const startY = 110;
     const gapY = 16;
-    const produceY = FLOOR_H / 2 - 260;
-    // Produce zone — wide bar near entrance
-    positions.push({ store_id: storeId, aisle_number: 0, x: blockX + 40, y: produceY, w: 300, h: 50 });
-    const startY = produceY + 70;
     for (let i = 0; i < 10; i++) {
       const col = i % cols;
       const row = Math.floor(i / cols);
       positions.push({
         store_id: storeId,
         aisle_number: i + 1,
-        x: blockX + gapX + col * (aisleW + gapX),
+        x: gapX + col * (aisleW + gapX),
         y: startY + row * (aisleH + gapY),
         w: aisleW,
         h: aisleH,
@@ -516,17 +488,14 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 onClick={() => {
                   const current = draftAisleNumbers ?? dbAisleNumbers;
                   const nextAisle = Math.max(...current, 0) + 1;
-                  // Drop new aisle near the center of the floor so it's visible in the viewport
-                  const scroller = canvasRef.current?.parentElement;
-                  const scrollLeft = scroller?.scrollLeft ?? FLOOR_W / 2 - 100;
-                  const scrollTop = scroller?.scrollTop ?? FLOOR_H / 2 - 100;
-                  const viewW = scroller?.clientWidth ?? 380;
-                  const viewH = scroller?.clientHeight ?? 500;
-                  // Stagger so multiple new aisles don't overlap
-                  const offset = (current.length % 6) * 12;
+                  const cols = 2;
+                  const gapX = (CANVAS_W - cols * DEFAULT_W) / (cols + 1);
+                  const idx = current.length;
+                  const col = idx % cols;
+                  const row = Math.floor(idx / cols);
                   const newBox: AisleBox = {
-                    x: Math.max(0, Math.min(FLOOR_W - DEFAULT_W, scrollLeft + viewW / 2 - DEFAULT_W / 2 + offset)),
-                    y: Math.max(0, Math.min(FLOOR_H - DEFAULT_H, scrollTop + viewH / 2 - DEFAULT_H / 2 + offset)),
+                    x: gapX + col * (DEFAULT_W + gapX),
+                    y: 40 + row * (DEFAULT_H + 16),
                     w: DEFAULT_W,
                     h: DEFAULT_H,
                   };
@@ -586,17 +555,12 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       )}
 
       <div
-        ref={scrollerRef}
-        className="relative w-full rounded-xl border border-border bg-muted/30 overflow-auto overscroll-contain"
-        style={{ height: "calc(100vh - 320px)", maxHeight: 700, minHeight: 360, touchAction: "pan-x pan-y" }}
+        ref={canvasRef}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        className="relative rounded-xl border border-border bg-card shadow-sm overflow-hidden"
+        style={{ width: CANVAS_W, height: Math.max(CANVAS_H, sortedAisles.length * 70), touchAction: "pan-y" }}
       >
-        <div
-          ref={canvasRef}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          className="relative bg-card shadow-inner"
-          style={{ width: FLOOR_W, height: FLOOR_H, touchAction: editMode ? "none" : "pan-x pan-y" }}
-        >
         {/* Entrance label */}
         {(() => {
           const entranceBox = localBoxes[ENTRANCE_KEY];
@@ -727,7 +691,6 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
             </div>
           );
         })()}
-        </div>
       </div>
 
       <div className={`flex flex-col items-center gap-2 ${editMode ? "mt-4 pb-24" : "mt-4"}`}>
