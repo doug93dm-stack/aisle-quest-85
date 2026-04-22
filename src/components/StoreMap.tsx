@@ -369,6 +369,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     try { localStorage.removeItem(draftStorageKey(storeId)); } catch {}
     setDraftAisleNumbers(null);
     setDraftDeletedAisles(new Set());
+    setUndoStack([]);
     setEditMode(false);
     toast.success("Floor plan layout saved!");
   };
