@@ -395,6 +395,17 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       </div>
     );
   }
+  // Center the scroll viewport on the floor's center on first render
+  useEffect(() => {
+    if (didCenterRef.current) return;
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    if (sortedAisles.length === 0) return;
+    // Center on the entrance/checkout anchor area (middle of floor)
+    scroller.scrollLeft = (FLOOR_W - scroller.clientWidth) / 2;
+    scroller.scrollTop = (FLOOR_H - scroller.clientHeight) / 2 - 100;
+    didCenterRef.current = true;
+  }, [sortedAisles.length]);
 
 
   const createUniversalTemplate = async () => {
