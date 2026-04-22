@@ -40,8 +40,12 @@ const LABEL_W = 100;
 const LABEL_H = 28;
 const MIN_W = 28;
 const MIN_H = 28;
-const CANVAS_W = 380;
-const CANVAS_H = 500;
+// Fixed floor plan dimensions — the inner pannable canvas. Map never grows beyond this.
+const FLOOR_W = 2000;
+const FLOOR_H = 2000;
+// Legacy aliases — kept so existing layout math (default grid) stays consistent.
+const CANVAS_W = FLOOR_W;
+const CANVAS_H = FLOOR_H;
 const ENTRANCE_KEY = -1;
 const CHECKOUT_KEY = -2;
 
