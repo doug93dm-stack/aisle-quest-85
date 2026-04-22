@@ -61,6 +61,8 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   const [draftAisleNumbers, setDraftAisleNumbers] = useState<number[] | null>(null);
   const [draftDeletedAisles, setDraftDeletedAisles] = useState<Set<number>>(new Set());
   const [hasUnrecoveredDraft, setHasUnrecoveredDraft] = useState(false);
+  // Undo stack — keeps last 3 box snapshots taken before each drag/resize
+  const [undoStack, setUndoStack] = useState<Record<number, AisleBox>[]>([]);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [newItemName, setNewItemName] = useState("");
   const [autoSeeding, setAutoSeeding] = useState(false);
