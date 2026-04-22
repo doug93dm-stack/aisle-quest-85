@@ -162,22 +162,31 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
 
     const boxes: Record<number, AisleBox> = {};
     const nums = aisleNumbersKey ? aisleNumbersKey.split(",").map(Number) : [];
+    // Seed aisles in a centered grid block (not spread across the full 2000px floor)
     const cols = 2;
-    const gapX = (CANVAS_W - cols * DEFAULT_W) / (cols + 1);
+    const blockW = 380;
+    const blockX = (FLOOR_W - blockW) / 2;
+    const gapX = (blockW - cols * DEFAULT_W) / (cols + 1);
     const gapY = 16;
+    const startY = FLOOR_H / 2 - 200;
     nums.forEach((num, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
       boxes[num] = {
-        x: gapX + col * (DEFAULT_W + gapX),
-        y: 40 + row * (DEFAULT_H + gapY),
+        x: blockX + gapX + col * (DEFAULT_W + gapX),
+        y: startY + row * (DEFAULT_H + gapY),
         w: DEFAULT_W,
         h: DEFAULT_H,
       };
     });
-    // Default positions for Entrance and Checkout labels
-    boxes[ENTRANCE_KEY] = { x: CANVAS_W / 2 - LABEL_W / 2, y: 4, w: LABEL_W, h: LABEL_H };
-    boxes[CHECKOUT_KEY] = { x: CANVAS_W / 2 - LABEL_W / 2, y: Math.max(CANVAS_H, nums.length * 70) - LABEL_H - 4, w: LABEL_W, h: LABEL_H };
+    // Center Entrance and Checkout markers on the floor as anchor points
+    boxes[ENTRANCE_KEY] = { x: FLOOR_W / 2 - LABEL_W / 2, y: startY - LABEL_H - 16, w: LABEL_W, h: LABEL_H };
+    boxes[CHECKOUT_KEY] = {
+      x: FLOOR_W / 2 - LABEL_W / 2,
+      y: startY + Math.ceil(nums.length / cols) * (DEFAULT_H + gapY) + 16,
+      w: LABEL_W,
+      h: LABEL_H,
+    };
 
     const merged = { ...boxes };
     (savedPositions ?? []).forEach((p: any) => {
