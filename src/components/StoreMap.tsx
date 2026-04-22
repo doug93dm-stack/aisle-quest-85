@@ -68,6 +68,8 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   // Undo stack — keeps last 3 box snapshots taken before each drag/resize
   const [undoStack, setUndoStack] = useState<Record<number, AisleBox>[]>([]);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const didCenterRef = useRef(false);
   const [newItemName, setNewItemName] = useState("");
   const [autoSeeding, setAutoSeeding] = useState(false);
   const autoSeededRef = useRef(false);
