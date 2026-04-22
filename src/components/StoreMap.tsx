@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package, ClipboardList, Globe, Lock, Unlock, PlusCircle, X, HelpCircle, Plus, XCircle } from "lucide-react";
+import { Store, Package, ClipboardList, Globe, Lock, Unlock, PlusCircle, X, HelpCircle, Plus, XCircle, Undo2 } from "lucide-react";
 import {
   Popover,
   PopoverTrigger,
@@ -61,6 +61,8 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   const [draftAisleNumbers, setDraftAisleNumbers] = useState<number[] | null>(null);
   const [draftDeletedAisles, setDraftDeletedAisles] = useState<Set<number>>(new Set());
   const [hasUnrecoveredDraft, setHasUnrecoveredDraft] = useState(false);
+  // Undo stack — keeps last 3 box snapshots taken before each drag/resize
+  const [undoStack, setUndoStack] = useState<Record<number, AisleBox>[]>([]);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [newItemName, setNewItemName] = useState("");
   const [autoSeeding, setAutoSeeding] = useState(false);
@@ -193,6 +195,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     // Snapshot current aisle numbers into the draft
     setDraftAisleNumbers(dbAisleNumbers);
     setDraftDeletedAisles(new Set());
+    setUndoStack([]);
     setEditMode(true);
   };
 
@@ -200,11 +203,20 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     setEditMode(false);
     setDraftAisleNumbers(null);
     setDraftDeletedAisles(new Set());
+    setUndoStack([]);
     try { localStorage.removeItem(draftStorageKey(storeId)); } catch {}
     // Force a re-sync from DB
     queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
     queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
     toast("Changes discarded");
+  };
+
+  const undoLastMove = () => {
+    if (undoStack.length === 0) return;
+    const previous = undoStack[undoStack.length - 1];
+    setLocalBoxes(previous);
+    setUndoStack((prev) => prev.slice(0, -1));
+    toast(`Undid last move (${undoStack.length - 1} left)`);
   };
 
   const recoverDraft = () => {
@@ -237,6 +249,9 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       if (!rect) return;
       const box = localBoxes[aisleNum];
       if (!box) return;
+
+      // Snapshot for undo (keep most recent 3)
+      setUndoStack((prev) => [...prev, localBoxes].slice(-3));
 
       if (mode === "drag") {
         setInteraction({
@@ -354,6 +369,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     try { localStorage.removeItem(draftStorageKey(storeId)); } catch {}
     setDraftAisleNumbers(null);
     setDraftDeletedAisles(new Set());
+    setUndoStack([]);
     setEditMode(false);
     toast.success("Floor plan layout saved!");
   };
@@ -489,6 +505,18 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 }}
               >
                 <PlusCircle className="h-3.5 w-3.5" /> Add Aisle
+              </Button>
+            )}
+            {editMode && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1 text-xs"
+                onClick={undoLastMove}
+                disabled={undoStack.length === 0}
+                title={undoStack.length === 0 ? "Nothing to undo" : `Undo last move (${undoStack.length} available)`}
+              >
+                <Undo2 className="h-3.5 w-3.5" /> Undo{undoStack.length > 0 ? ` (${undoStack.length})` : ""}
               </Button>
             )}
             {editMode && (
