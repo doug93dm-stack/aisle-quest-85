@@ -713,6 +713,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
             </div>
           );
         })()}
+        </div>
       </div>
 
       <div className={`flex flex-col items-center gap-2 ${editMode ? "mt-4 pb-24" : "mt-4"}`}>
