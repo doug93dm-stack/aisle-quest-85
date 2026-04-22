@@ -48,6 +48,8 @@ const CHECKOUT_KEY = -2;
 type InteractionMode = null | { type: "drag"; aisleNum: number; offsetX: number; offsetY: number }
   | { type: "resize"; aisleNum: number; startX: number; startY: number; startW: number; startH: number };
 
+const draftStorageKey = (storeId: string) => `storemap-draft-${storeId}`;
+
 const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItemCounts }: StoreMapProps) => {
   const queryClient = useQueryClient();
   const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
@@ -55,6 +57,10 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   const [editMode, setEditMode] = useState(false);
   const [interaction, setInteraction] = useState<InteractionMode>(null);
   const [localBoxes, setLocalBoxes] = useState<Record<number, AisleBox>>({});
+  // Draft-mode state — only committed to DB on Save
+  const [draftAisleNumbers, setDraftAisleNumbers] = useState<number[] | null>(null);
+  const [draftDeletedAisles, setDraftDeletedAisles] = useState<Set<number>>(new Set());
+  const [hasUnrecoveredDraft, setHasUnrecoveredDraft] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [newItemName, setNewItemName] = useState("");
   const [autoSeeding, setAutoSeeding] = useState(false);
@@ -100,14 +106,54 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     return acc;
   }, {});
 
-  const sortedAisles = Object.entries(aisles)
-    .map(([num, items]) => ({ number: parseInt(num), items: items.sort() }))
+  // Base aisle numbers from DB
+  const dbAisleNumbers = Object.keys(aisles).map(Number).sort((a, b) => a - b);
+
+  // Effective aisle numbers — uses draft list when in edit mode, otherwise DB
+  const effectiveAisleNumbers = editMode && draftAisleNumbers
+    ? draftAisleNumbers
+    : dbAisleNumbers.filter((n) => !draftDeletedAisles.has(n));
+
+  const sortedAisles = effectiveAisleNumbers
+    .map((num) => ({ number: num, items: (aisles[num] ?? []).sort() }))
     .sort((a, b) => a.number - b.number);
 
   // Stable key for aisle numbers to avoid infinite useEffect loops
   const aisleNumbersKey = sortedAisles.map((a) => a.number).join(",");
 
+  // Check for an unrecovered draft on mount
   useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftStorageKey(storeId));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.boxes && Object.keys(parsed.boxes).length > 0) {
+          setHasUnrecoveredDraft(true);
+        }
+      }
+    } catch {}
+  }, [storeId]);
+
+  // Persist draft to localStorage while editing
+  useEffect(() => {
+    if (!editMode) return;
+    try {
+      localStorage.setItem(
+        draftStorageKey(storeId),
+        JSON.stringify({
+          boxes: localBoxes,
+          aisleNumbers: draftAisleNumbers,
+          deleted: Array.from(draftDeletedAisles),
+          savedAt: Date.now(),
+        })
+      );
+    } catch {}
+  }, [editMode, localBoxes, draftAisleNumbers, draftDeletedAisles, storeId]);
+
+  useEffect(() => {
+    // Don't overwrite the draft while editing
+    if (editMode) return;
+
     const boxes: Record<number, AisleBox> = {};
     const nums = aisleNumbersKey ? aisleNumbersKey.split(",").map(Number) : [];
     const cols = 2;
@@ -132,16 +178,55 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       merged[p.aisle_number] = { x: p.x, y: p.y, w: p.w ?? DEFAULT_W, h: p.h ?? DEFAULT_H };
     });
     setLocalBoxes(merged);
-  }, [savedPositions, aisleNumbersKey]);
+  }, [savedPositions, aisleNumbersKey, editMode]);
 
   // Auto-load universal template for empty stores
   useEffect(() => {
-    if (sortedAisles.length === 0 && isOwner && !autoSeededRef.current && !autoSeeding) {
+    if (sortedAisles.length === 0 && isOwner && !autoSeededRef.current && !autoSeeding && !editMode) {
       autoSeededRef.current = true;
       setAutoSeeding(true);
       createUniversalTemplate().finally(() => setAutoSeeding(false));
     }
-  }, [sortedAisles.length, isOwner]);
+  }, [sortedAisles.length, isOwner, editMode]);
+
+  const enterEditMode = () => {
+    // Snapshot current aisle numbers into the draft
+    setDraftAisleNumbers(dbAisleNumbers);
+    setDraftDeletedAisles(new Set());
+    setEditMode(true);
+  };
+
+  const cancelEdit = () => {
+    setEditMode(false);
+    setDraftAisleNumbers(null);
+    setDraftDeletedAisles(new Set());
+    try { localStorage.removeItem(draftStorageKey(storeId)); } catch {}
+    // Force a re-sync from DB
+    queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
+    queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+    toast("Changes discarded");
+  };
+
+  const recoverDraft = () => {
+    try {
+      const raw = localStorage.getItem(draftStorageKey(storeId));
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.boxes) setLocalBoxes(parsed.boxes);
+      if (Array.isArray(parsed?.aisleNumbers)) setDraftAisleNumbers(parsed.aisleNumbers);
+      if (Array.isArray(parsed?.deleted)) setDraftDeletedAisles(new Set(parsed.deleted));
+      setEditMode(true);
+      setHasUnrecoveredDraft(false);
+      toast.success("Draft recovered");
+    } catch {
+      toast.error("Couldn't recover draft");
+    }
+  };
+
+  const discardRecoveredDraft = () => {
+    try { localStorage.removeItem(draftStorageKey(storeId)); } catch {}
+    setHasUnrecoveredDraft(false);
+  };
 
   const handlePointerDown = useCallback(
     (aisleNum: number, mode: "drag" | "resize", e: React.PointerEvent) => {
