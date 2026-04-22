@@ -289,14 +289,56 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   }, []);
 
   const savePositions = async () => {
-    const upserts = Object.entries(localBoxes).map(([aisleNum, box]) => ({
-      store_id: storeId,
-      aisle_number: parseInt(aisleNum),
-      x: box.x,
-      y: box.y,
-      w: box.w,
-      h: box.h,
-    }));
+    // 1. Insert any newly-added draft aisles into aisle_map
+    const newAisleNums = (draftAisleNumbers ?? []).filter((n) => !dbAisleNumbers.includes(n) && n >= 0);
+    if (newAisleNums.length > 0) {
+      const newRows = newAisleNums.map((n) => ({
+        store_id: storeId,
+        aisle_number: n,
+        item_name: `(unmapped – aisle ${n})`,
+      }));
+      const { error } = await supabase.from("aisle_map").insert(newRows);
+      if (error) {
+        toast.error("Failed to save new aisles");
+        return;
+      }
+    }
+
+    // 2. Delete any draft-removed aisles
+    if (draftDeletedAisles.size > 0) {
+      const nums = Array.from(draftDeletedAisles);
+      const { error: delMapErr } = await supabase
+        .from("aisle_map")
+        .delete()
+        .eq("store_id", storeId)
+        .in("aisle_number", nums);
+      const { error: delPosErr } = await supabase
+        .from("aisle_positions")
+        .delete()
+        .eq("store_id", storeId)
+        .in("aisle_number", nums);
+      if (delMapErr || delPosErr) {
+        toast.error("Failed to remove deleted aisles");
+        return;
+      }
+    }
+
+    // 3. Upsert positions for everything in the current draft
+    const activeKeys = new Set<number>([
+      ...(draftAisleNumbers ?? dbAisleNumbers),
+      ENTRANCE_KEY,
+      CHECKOUT_KEY,
+    ]);
+    const upserts = Object.entries(localBoxes)
+      .filter(([k]) => activeKeys.has(parseInt(k)))
+      .map(([aisleNum, box]) => ({
+        store_id: storeId,
+        aisle_number: parseInt(aisleNum),
+        x: box.x,
+        y: box.y,
+        w: box.w,
+        h: box.h,
+      }));
 
     for (const row of upserts) {
       const { error } = await supabase
@@ -308,8 +350,12 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       }
     }
     await queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
-    toast.success("Floor plan layout saved!");
+    await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+    try { localStorage.removeItem(draftStorageKey(storeId)); } catch {}
+    setDraftAisleNumbers(null);
+    setDraftDeletedAisles(new Set());
     setEditMode(false);
+    toast.success("Floor plan layout saved!");
   };
 
   if (isLoading) {
