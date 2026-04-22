@@ -572,12 +572,17 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       )}
 
       <div
-        ref={canvasRef}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        className="relative rounded-xl border border-border bg-card shadow-sm overflow-hidden"
-        style={{ width: CANVAS_W, height: Math.max(CANVAS_H, sortedAisles.length * 70), touchAction: "pan-y" }}
+        ref={scrollerRef}
+        className="relative w-full rounded-xl border border-border bg-muted/30 overflow-auto overscroll-contain"
+        style={{ height: "calc(100vh - 320px)", maxHeight: 700, minHeight: 360, touchAction: "pan-x pan-y" }}
       >
+        <div
+          ref={canvasRef}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          className="relative bg-card shadow-inner"
+          style={{ width: FLOOR_W, height: FLOOR_H, touchAction: editMode ? "none" : "pan-x pan-y" }}
+        >
         {/* Entrance label */}
         {(() => {
           const entranceBox = localBoxes[ENTRANCE_KEY];
