@@ -469,22 +469,36 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 variant="outline"
                 size="sm"
                 className="gap-1 text-xs"
-                onClick={async () => {
-                  const nextAisle = Math.max(...sortedAisles.map((a) => a.number), 0) + 1;
-                  const { error } = await supabase.from("aisle_map").insert({
-                    store_id: storeId,
-                    aisle_number: nextAisle,
-                    item_name: `(unmapped – aisle ${nextAisle})`,
-                  });
-                  if (error) {
-                    toast.error("Failed to add aisle");
-                    return;
-                  }
-                  await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
-                  toast.success(`Aisle ${nextAisle} added!`);
+                onClick={() => {
+                  const current = draftAisleNumbers ?? dbAisleNumbers;
+                  const nextAisle = Math.max(...current, 0) + 1;
+                  const cols = 2;
+                  const gapX = (CANVAS_W - cols * DEFAULT_W) / (cols + 1);
+                  const idx = current.length;
+                  const col = idx % cols;
+                  const row = Math.floor(idx / cols);
+                  const newBox: AisleBox = {
+                    x: gapX + col * (DEFAULT_W + gapX),
+                    y: 40 + row * (DEFAULT_H + 16),
+                    w: DEFAULT_W,
+                    h: DEFAULT_H,
+                  };
+                  setDraftAisleNumbers([...current, nextAisle]);
+                  setLocalBoxes((prev) => ({ ...prev, [nextAisle]: newBox }));
+                  toast.success(`Aisle ${nextAisle} added to draft`);
                 }}
               >
                 <PlusCircle className="h-3.5 w-3.5" /> Add Aisle
+              </Button>
+            )}
+            {editMode && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1 text-xs"
+                onClick={cancelEdit}
+              >
+                <XCircle className="h-3.5 w-3.5" /> Cancel
               </Button>
             )}
             <Button
@@ -493,7 +507,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
               className="gap-1.5 text-xs"
               onClick={() => {
                 if (editMode) savePositions();
-                else setEditMode(true);
+                else enterEditMode();
               }}
             >
               {editMode ? <><Lock className="h-3.5 w-3.5" /> Save Layout</> : <><Unlock className="h-3.5 w-3.5" /> Edit Layout</>}
@@ -501,6 +515,16 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
           </div>
         )}
       </div>
+
+      {hasUnrecoveredDraft && !editMode && isOwner && (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+          <span className="text-foreground">Unsaved layout draft found</span>
+          <div className="flex gap-1.5">
+            <Button size="sm" variant="default" className="h-7 text-xs" onClick={recoverDraft}>Recover</Button>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={discardRecoveredDraft}>Discard</Button>
+          </div>
+        </div>
+      )}
 
       <div
         ref={canvasRef}
