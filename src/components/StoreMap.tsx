@@ -452,16 +452,52 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     );
   }
 
+  const handleAddAisle = () => {
+    const current = draftAisleNumbers ?? dbAisleNumbers;
+    const nextAisle = Math.max(...current, 0) + 1;
+    const canvasHeight = Math.max(CANVAS_H, sortedAisles.length * 70);
+    const centerX = CANVAS_W / 2 - DEFAULT_W / 2;
+    const centerY = canvasHeight / 2 - DEFAULT_H / 2;
+
+    const existing = Object.values(localBoxes);
+    const overlaps = (a: AisleBox, b: AisleBox) =>
+      a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+    const step = 16;
+    let placed: AisleBox | null = null;
+    for (let radius = 0; radius < Math.max(CANVAS_W, canvasHeight); radius += step) {
+      for (let angle = 0; angle < 360; angle += 30) {
+        const rad = (angle * Math.PI) / 180;
+        const candidate: AisleBox = {
+          x: Math.max(0, Math.min(CANVAS_W - DEFAULT_W, centerX + radius * Math.cos(rad))),
+          y: Math.max(0, Math.min(canvasHeight - DEFAULT_H, centerY + radius * Math.sin(rad))),
+          w: DEFAULT_W,
+          h: DEFAULT_H,
+        };
+        if (!existing.some((b) => overlaps(candidate, b))) {
+          placed = candidate;
+          break;
+        }
+      }
+      if (placed) break;
+    }
+
+    const newBox: AisleBox = placed ?? { x: centerX, y: centerY, w: DEFAULT_W, h: DEFAULT_H };
+    setDraftAisleNumbers([...current, nextAisle]);
+    setLocalBoxes((prev) => ({ ...prev, [nextAisle]: newBox }));
+    toast.success(`Aisle ${nextAisle} added to draft`);
+  };
+
   return (
     <>
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-1.5">
-          <p className="text-xs text-muted-foreground flex-1">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <p className="text-xs text-muted-foreground truncate">
             <span className="font-semibold text-foreground">{storeName}</span> — {editMode ? "drag to move, corner handle to resize" : "tap an aisle to see items"}
           </p>
           <Popover>
             <PopoverTrigger asChild>
-              <button className="rounded-full p-1 text-muted-foreground/60 hover:text-muted-foreground transition-colors" title="How to map">
+              <button className="rounded-full p-1 text-muted-foreground/60 hover:text-muted-foreground transition-colors shrink-0" title="How to map">
                 <HelpCircle className="h-4 w-4" />
               </button>
             </PopoverTrigger>
@@ -478,56 +514,11 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
             </PopoverContent>
           </Popover>
         </div>
+        {/* Wide screens: full inline edit toolbar */}
         {isOwner && (
-          <div className="flex items-center gap-1.5">
+          <div className="hidden sm:flex items-center gap-1.5 shrink-0">
             {editMode && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1 text-xs"
-                onClick={() => {
-                  const current = draftAisleNumbers ?? dbAisleNumbers;
-                  const nextAisle = Math.max(...current, 0) + 1;
-                  const canvasHeight = Math.max(CANVAS_H, sortedAisles.length * 70);
-                  const centerX = CANVAS_W / 2 - DEFAULT_W / 2;
-                  const centerY = canvasHeight / 2 - DEFAULT_H / 2;
-
-                  // Collect existing boxes (aisles + entrance/checkout) to avoid overlap
-                  const existing = Object.values(localBoxes);
-                  const overlaps = (a: AisleBox, b: AisleBox) =>
-                    a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-
-                  // Spiral outward from center until we find a free spot
-                  const step = 16;
-                  let placed: AisleBox | null = null;
-                  for (let radius = 0; radius < Math.max(CANVAS_W, canvasHeight); radius += step) {
-                    for (let angle = 0; angle < 360; angle += 30) {
-                      const rad = (angle * Math.PI) / 180;
-                      const candidate: AisleBox = {
-                        x: Math.max(0, Math.min(CANVAS_W - DEFAULT_W, centerX + radius * Math.cos(rad))),
-                        y: Math.max(0, Math.min(canvasHeight - DEFAULT_H, centerY + radius * Math.sin(rad))),
-                        w: DEFAULT_W,
-                        h: DEFAULT_H,
-                      };
-                      if (!existing.some((b) => overlaps(candidate, b))) {
-                        placed = candidate;
-                        break;
-                      }
-                    }
-                    if (placed) break;
-                  }
-
-                  const newBox: AisleBox = placed ?? {
-                    x: centerX,
-                    y: centerY,
-                    w: DEFAULT_W,
-                    h: DEFAULT_H,
-                  };
-                  setDraftAisleNumbers([...current, nextAisle]);
-                  setLocalBoxes((prev) => ({ ...prev, [nextAisle]: newBox }));
-                  toast.success(`Aisle ${nextAisle} added to draft`);
-                }}
-              >
+              <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={handleAddAisle}>
                 <PlusCircle className="h-3.5 w-3.5" /> Add Aisle
               </Button>
             )}
@@ -544,12 +535,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
               </Button>
             )}
             {editMode && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="gap-1 text-xs"
-                onClick={cancelEdit}
-              >
+              <Button variant="ghost" size="sm" className="gap-1 text-xs" onClick={cancelEdit}>
                 <XCircle className="h-3.5 w-3.5" /> Cancel
               </Button>
             )}
@@ -566,6 +552,14 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
             </Button>
           </div>
         )}
+        {/* Mobile (no edit mode): compact Edit entry point inline */}
+        {isOwner && !editMode && (
+          <div className="flex sm:hidden items-center shrink-0">
+            <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={enterEditMode}>
+              <Unlock className="h-3.5 w-3.5" /> Edit
+            </Button>
+          </div>
+        )}
       </div>
 
       {hasUnrecoveredDraft && !editMode && isOwner && (
@@ -578,7 +572,51 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         </div>
       )}
 
-      
+      {/* Mobile sticky edit toolbar — only shown in edit mode on small screens */}
+      {isOwner && editMode && (
+        <div className="sm:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_-8px_hsl(var(--foreground)/0.15)]">
+          <div className="mx-auto flex max-w-md items-stretch gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1 flex-col gap-0.5 h-auto py-1.5 text-[10px] font-medium"
+              onClick={handleAddAisle}
+            >
+              <PlusCircle className="h-4 w-4" />
+              Add
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="flex-1 flex-col gap-0.5 h-auto py-1.5 text-[10px] font-medium"
+              onClick={undoLastMove}
+              disabled={undoStack.length === 0}
+            >
+              <Undo2 className="h-4 w-4" />
+              Undo{undoStack.length > 0 ? ` (${undoStack.length})` : ""}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="flex-1 flex-col gap-0.5 h-auto py-1.5 text-[10px] font-medium"
+              onClick={cancelEdit}
+            >
+              <XCircle className="h-4 w-4" />
+              Cancel
+            </Button>
+            <Button
+              variant="default"
+              size="sm"
+              className="flex-1 flex-col gap-0.5 h-auto py-1.5 text-[10px] font-semibold"
+              onClick={savePositions}
+            >
+              <Lock className="h-4 w-4" />
+              Save
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div
         ref={canvasRef}
         onPointerMove={handlePointerMove}
