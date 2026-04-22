@@ -572,7 +572,51 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         </div>
       )}
 
-      
+      {/* Mobile sticky edit toolbar — only shown in edit mode on small screens */}
+      {isOwner && editMode && (
+        <div className="sm:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_-8px_hsl(var(--foreground)/0.15)]">
+          <div className="mx-auto flex max-w-md items-stretch gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1 flex-col gap-0.5 h-auto py-1.5 text-[10px] font-medium"
+              onClick={handleAddAisle}
+            >
+              <PlusCircle className="h-4 w-4" />
+              Add
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="flex-1 flex-col gap-0.5 h-auto py-1.5 text-[10px] font-medium"
+              onClick={undoLastMove}
+              disabled={undoStack.length === 0}
+            >
+              <Undo2 className="h-4 w-4" />
+              Undo{undoStack.length > 0 ? ` (${undoStack.length})` : ""}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="flex-1 flex-col gap-0.5 h-auto py-1.5 text-[10px] font-medium"
+              onClick={cancelEdit}
+            >
+              <XCircle className="h-4 w-4" />
+              Cancel
+            </Button>
+            <Button
+              variant="default"
+              size="sm"
+              className="flex-1 flex-col gap-0.5 h-auto py-1.5 text-[10px] font-semibold"
+              onClick={savePositions}
+            >
+              <Lock className="h-4 w-4" />
+              Save
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div
         ref={canvasRef}
         onPointerMove={handlePointerMove}
