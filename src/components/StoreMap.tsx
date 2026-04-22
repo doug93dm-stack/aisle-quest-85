@@ -578,7 +578,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         </div>
       )}
 
-      {(() => null)()}
+      
       <div
         ref={canvasRef}
         onPointerMove={handlePointerMove}
