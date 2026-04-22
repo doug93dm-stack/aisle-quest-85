@@ -488,14 +488,38 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 onClick={() => {
                   const current = draftAisleNumbers ?? dbAisleNumbers;
                   const nextAisle = Math.max(...current, 0) + 1;
-                  const cols = 2;
-                  const gapX = (CANVAS_W - cols * DEFAULT_W) / (cols + 1);
-                  const idx = current.length;
-                  const col = idx % cols;
-                  const row = Math.floor(idx / cols);
-                  const newBox: AisleBox = {
-                    x: gapX + col * (DEFAULT_W + gapX),
-                    y: 40 + row * (DEFAULT_H + 16),
+                  const canvasHeight = Math.max(CANVAS_H, sortedAisles.length * 70);
+                  const centerX = CANVAS_W / 2 - DEFAULT_W / 2;
+                  const centerY = canvasHeight / 2 - DEFAULT_H / 2;
+
+                  // Collect existing boxes (aisles + entrance/checkout) to avoid overlap
+                  const existing = Object.values(localBoxes);
+                  const overlaps = (a: AisleBox, b: AisleBox) =>
+                    a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+                  // Spiral outward from center until we find a free spot
+                  const step = 16;
+                  let placed: AisleBox | null = null;
+                  for (let radius = 0; radius < Math.max(CANVAS_W, canvasHeight); radius += step) {
+                    for (let angle = 0; angle < 360; angle += 30) {
+                      const rad = (angle * Math.PI) / 180;
+                      const candidate: AisleBox = {
+                        x: Math.max(0, Math.min(CANVAS_W - DEFAULT_W, centerX + radius * Math.cos(rad))),
+                        y: Math.max(0, Math.min(canvasHeight - DEFAULT_H, centerY + radius * Math.sin(rad))),
+                        w: DEFAULT_W,
+                        h: DEFAULT_H,
+                      };
+                      if (!existing.some((b) => overlaps(candidate, b))) {
+                        placed = candidate;
+                        break;
+                      }
+                    }
+                    if (placed) break;
+                  }
+
+                  const newBox: AisleBox = placed ?? {
+                    x: centerX,
+                    y: centerY,
                     w: DEFAULT_W,
                     h: DEFAULT_H,
                   };
