@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Store, Package, ClipboardList, Globe, Lock, Unlock, PlusCircle, X, HelpCircle, Plus } from "lucide-react";
+import { Store, Package, ClipboardList, Globe, Lock, Unlock, PlusCircle, X, HelpCircle, Plus, XCircle } from "lucide-react";
 import {
   Popover,
   PopoverTrigger,
@@ -48,6 +48,8 @@ const CHECKOUT_KEY = -2;
 type InteractionMode = null | { type: "drag"; aisleNum: number; offsetX: number; offsetY: number }
   | { type: "resize"; aisleNum: number; startX: number; startY: number; startW: number; startH: number };
 
+const draftStorageKey = (storeId: string) => `storemap-draft-${storeId}`;
+
 const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItemCounts }: StoreMapProps) => {
   const queryClient = useQueryClient();
   const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
@@ -55,6 +57,10 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   const [editMode, setEditMode] = useState(false);
   const [interaction, setInteraction] = useState<InteractionMode>(null);
   const [localBoxes, setLocalBoxes] = useState<Record<number, AisleBox>>({});
+  // Draft-mode state — only committed to DB on Save
+  const [draftAisleNumbers, setDraftAisleNumbers] = useState<number[] | null>(null);
+  const [draftDeletedAisles, setDraftDeletedAisles] = useState<Set<number>>(new Set());
+  const [hasUnrecoveredDraft, setHasUnrecoveredDraft] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [newItemName, setNewItemName] = useState("");
   const [autoSeeding, setAutoSeeding] = useState(false);
@@ -100,14 +106,54 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     return acc;
   }, {});
 
-  const sortedAisles = Object.entries(aisles)
-    .map(([num, items]) => ({ number: parseInt(num), items: items.sort() }))
+  // Base aisle numbers from DB
+  const dbAisleNumbers = Object.keys(aisles).map(Number).sort((a, b) => a - b);
+
+  // Effective aisle numbers — uses draft list when in edit mode, otherwise DB
+  const effectiveAisleNumbers = editMode && draftAisleNumbers
+    ? draftAisleNumbers
+    : dbAisleNumbers.filter((n) => !draftDeletedAisles.has(n));
+
+  const sortedAisles = effectiveAisleNumbers
+    .map((num) => ({ number: num, items: (aisles[num] ?? []).sort() }))
     .sort((a, b) => a.number - b.number);
 
   // Stable key for aisle numbers to avoid infinite useEffect loops
   const aisleNumbersKey = sortedAisles.map((a) => a.number).join(",");
 
+  // Check for an unrecovered draft on mount
   useEffect(() => {
+    try {
+      const raw = localStorage.getItem(draftStorageKey(storeId));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.boxes && Object.keys(parsed.boxes).length > 0) {
+          setHasUnrecoveredDraft(true);
+        }
+      }
+    } catch {}
+  }, [storeId]);
+
+  // Persist draft to localStorage while editing
+  useEffect(() => {
+    if (!editMode) return;
+    try {
+      localStorage.setItem(
+        draftStorageKey(storeId),
+        JSON.stringify({
+          boxes: localBoxes,
+          aisleNumbers: draftAisleNumbers,
+          deleted: Array.from(draftDeletedAisles),
+          savedAt: Date.now(),
+        })
+      );
+    } catch {}
+  }, [editMode, localBoxes, draftAisleNumbers, draftDeletedAisles, storeId]);
+
+  useEffect(() => {
+    // Don't overwrite the draft while editing
+    if (editMode) return;
+
     const boxes: Record<number, AisleBox> = {};
     const nums = aisleNumbersKey ? aisleNumbersKey.split(",").map(Number) : [];
     const cols = 2;
@@ -132,16 +178,55 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       merged[p.aisle_number] = { x: p.x, y: p.y, w: p.w ?? DEFAULT_W, h: p.h ?? DEFAULT_H };
     });
     setLocalBoxes(merged);
-  }, [savedPositions, aisleNumbersKey]);
+  }, [savedPositions, aisleNumbersKey, editMode]);
 
   // Auto-load universal template for empty stores
   useEffect(() => {
-    if (sortedAisles.length === 0 && isOwner && !autoSeededRef.current && !autoSeeding) {
+    if (sortedAisles.length === 0 && isOwner && !autoSeededRef.current && !autoSeeding && !editMode) {
       autoSeededRef.current = true;
       setAutoSeeding(true);
       createUniversalTemplate().finally(() => setAutoSeeding(false));
     }
-  }, [sortedAisles.length, isOwner]);
+  }, [sortedAisles.length, isOwner, editMode]);
+
+  const enterEditMode = () => {
+    // Snapshot current aisle numbers into the draft
+    setDraftAisleNumbers(dbAisleNumbers);
+    setDraftDeletedAisles(new Set());
+    setEditMode(true);
+  };
+
+  const cancelEdit = () => {
+    setEditMode(false);
+    setDraftAisleNumbers(null);
+    setDraftDeletedAisles(new Set());
+    try { localStorage.removeItem(draftStorageKey(storeId)); } catch {}
+    // Force a re-sync from DB
+    queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
+    queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+    toast("Changes discarded");
+  };
+
+  const recoverDraft = () => {
+    try {
+      const raw = localStorage.getItem(draftStorageKey(storeId));
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed?.boxes) setLocalBoxes(parsed.boxes);
+      if (Array.isArray(parsed?.aisleNumbers)) setDraftAisleNumbers(parsed.aisleNumbers);
+      if (Array.isArray(parsed?.deleted)) setDraftDeletedAisles(new Set(parsed.deleted));
+      setEditMode(true);
+      setHasUnrecoveredDraft(false);
+      toast.success("Draft recovered");
+    } catch {
+      toast.error("Couldn't recover draft");
+    }
+  };
+
+  const discardRecoveredDraft = () => {
+    try { localStorage.removeItem(draftStorageKey(storeId)); } catch {}
+    setHasUnrecoveredDraft(false);
+  };
 
   const handlePointerDown = useCallback(
     (aisleNum: number, mode: "drag" | "resize", e: React.PointerEvent) => {
@@ -204,14 +289,56 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   }, []);
 
   const savePositions = async () => {
-    const upserts = Object.entries(localBoxes).map(([aisleNum, box]) => ({
-      store_id: storeId,
-      aisle_number: parseInt(aisleNum),
-      x: box.x,
-      y: box.y,
-      w: box.w,
-      h: box.h,
-    }));
+    // 1. Insert any newly-added draft aisles into aisle_map
+    const newAisleNums = (draftAisleNumbers ?? []).filter((n) => !dbAisleNumbers.includes(n) && n >= 0);
+    if (newAisleNums.length > 0) {
+      const newRows = newAisleNums.map((n) => ({
+        store_id: storeId,
+        aisle_number: n,
+        item_name: `(unmapped – aisle ${n})`,
+      }));
+      const { error } = await supabase.from("aisle_map").insert(newRows);
+      if (error) {
+        toast.error("Failed to save new aisles");
+        return;
+      }
+    }
+
+    // 2. Delete any draft-removed aisles
+    if (draftDeletedAisles.size > 0) {
+      const nums = Array.from(draftDeletedAisles);
+      const { error: delMapErr } = await supabase
+        .from("aisle_map")
+        .delete()
+        .eq("store_id", storeId)
+        .in("aisle_number", nums);
+      const { error: delPosErr } = await supabase
+        .from("aisle_positions")
+        .delete()
+        .eq("store_id", storeId)
+        .in("aisle_number", nums);
+      if (delMapErr || delPosErr) {
+        toast.error("Failed to remove deleted aisles");
+        return;
+      }
+    }
+
+    // 3. Upsert positions for everything in the current draft
+    const activeKeys = new Set<number>([
+      ...(draftAisleNumbers ?? dbAisleNumbers),
+      ENTRANCE_KEY,
+      CHECKOUT_KEY,
+    ]);
+    const upserts = Object.entries(localBoxes)
+      .filter(([k]) => activeKeys.has(parseInt(k)))
+      .map(([aisleNum, box]) => ({
+        store_id: storeId,
+        aisle_number: parseInt(aisleNum),
+        x: box.x,
+        y: box.y,
+        w: box.w,
+        h: box.h,
+      }));
 
     for (const row of upserts) {
       const { error } = await supabase
@@ -223,8 +350,12 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       }
     }
     await queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
-    toast.success("Floor plan layout saved!");
+    await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+    try { localStorage.removeItem(draftStorageKey(storeId)); } catch {}
+    setDraftAisleNumbers(null);
+    setDraftDeletedAisles(new Set());
     setEditMode(false);
+    toast.success("Floor plan layout saved!");
   };
 
   if (isLoading) {
@@ -338,22 +469,36 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 variant="outline"
                 size="sm"
                 className="gap-1 text-xs"
-                onClick={async () => {
-                  const nextAisle = Math.max(...sortedAisles.map((a) => a.number), 0) + 1;
-                  const { error } = await supabase.from("aisle_map").insert({
-                    store_id: storeId,
-                    aisle_number: nextAisle,
-                    item_name: `(unmapped – aisle ${nextAisle})`,
-                  });
-                  if (error) {
-                    toast.error("Failed to add aisle");
-                    return;
-                  }
-                  await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
-                  toast.success(`Aisle ${nextAisle} added!`);
+                onClick={() => {
+                  const current = draftAisleNumbers ?? dbAisleNumbers;
+                  const nextAisle = Math.max(...current, 0) + 1;
+                  const cols = 2;
+                  const gapX = (CANVAS_W - cols * DEFAULT_W) / (cols + 1);
+                  const idx = current.length;
+                  const col = idx % cols;
+                  const row = Math.floor(idx / cols);
+                  const newBox: AisleBox = {
+                    x: gapX + col * (DEFAULT_W + gapX),
+                    y: 40 + row * (DEFAULT_H + 16),
+                    w: DEFAULT_W,
+                    h: DEFAULT_H,
+                  };
+                  setDraftAisleNumbers([...current, nextAisle]);
+                  setLocalBoxes((prev) => ({ ...prev, [nextAisle]: newBox }));
+                  toast.success(`Aisle ${nextAisle} added to draft`);
                 }}
               >
                 <PlusCircle className="h-3.5 w-3.5" /> Add Aisle
+              </Button>
+            )}
+            {editMode && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1 text-xs"
+                onClick={cancelEdit}
+              >
+                <XCircle className="h-3.5 w-3.5" /> Cancel
               </Button>
             )}
             <Button
@@ -362,7 +507,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
               className="gap-1.5 text-xs"
               onClick={() => {
                 if (editMode) savePositions();
-                else setEditMode(true);
+                else enterEditMode();
               }}
             >
               {editMode ? <><Lock className="h-3.5 w-3.5" /> Save Layout</> : <><Unlock className="h-3.5 w-3.5" /> Edit Layout</>}
@@ -370,6 +515,16 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
           </div>
         )}
       </div>
+
+      {hasUnrecoveredDraft && !editMode && isOwner && (
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+          <span className="text-foreground">Unsaved layout draft found</span>
+          <div className="flex gap-1.5">
+            <Button size="sm" variant="default" className="h-7 text-xs" onClick={recoverDraft}>Recover</Button>
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={discardRecoveredDraft}>Discard</Button>
+          </div>
+        </div>
+      )}
 
       <div
         ref={canvasRef}
@@ -449,33 +604,26 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 );
               })()}
 
-              {/* Delete handle — top-right corner */}
+              {/* Delete handle — top-right corner (draft only; commit on Save) */}
               {editMode && (
                 <button
-                  onClick={async (e) => {
+                  onClick={(e) => {
                     e.stopPropagation();
-                    const { error: err1 } = await supabase
-                      .from("aisle_map")
-                      .delete()
-                      .eq("store_id", storeId)
-                      .eq("aisle_number", aisle.number);
-                    const { error: err2 } = await supabase
-                      .from("aisle_positions")
-                      .delete()
-                      .eq("store_id", storeId)
-                      .eq("aisle_number", aisle.number);
-                    if (err1 || err2) {
-                      toast.error("Failed to remove aisle");
-                      return;
+                    setDraftAisleNumbers((prev) => (prev ?? dbAisleNumbers).filter((n) => n !== aisle.number));
+                    // Only mark for DB deletion if it actually exists in the DB
+                    if (dbAisleNumbers.includes(aisle.number)) {
+                      setDraftDeletedAisles((prev) => {
+                        const next = new Set(prev);
+                        next.add(aisle.number);
+                        return next;
+                      });
                     }
                     setLocalBoxes((prev) => {
                       const next = { ...prev };
                       delete next[aisle.number];
                       return next;
                     });
-                    await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
-                    await queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
-                    toast.success(`Aisle ${aisle.number} removed`);
+                    toast(`Aisle ${aisle.number} removed from draft`);
                   }}
                   className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/80"
                   title="Remove aisle"
