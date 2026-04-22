@@ -604,33 +604,26 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 );
               })()}
 
-              {/* Delete handle — top-right corner */}
+              {/* Delete handle — top-right corner (draft only; commit on Save) */}
               {editMode && (
                 <button
-                  onClick={async (e) => {
+                  onClick={(e) => {
                     e.stopPropagation();
-                    const { error: err1 } = await supabase
-                      .from("aisle_map")
-                      .delete()
-                      .eq("store_id", storeId)
-                      .eq("aisle_number", aisle.number);
-                    const { error: err2 } = await supabase
-                      .from("aisle_positions")
-                      .delete()
-                      .eq("store_id", storeId)
-                      .eq("aisle_number", aisle.number);
-                    if (err1 || err2) {
-                      toast.error("Failed to remove aisle");
-                      return;
+                    setDraftAisleNumbers((prev) => (prev ?? dbAisleNumbers).filter((n) => n !== aisle.number));
+                    // Only mark for DB deletion if it actually exists in the DB
+                    if (dbAisleNumbers.includes(aisle.number)) {
+                      setDraftDeletedAisles((prev) => {
+                        const next = new Set(prev);
+                        next.add(aisle.number);
+                        return next;
+                      });
                     }
                     setLocalBoxes((prev) => {
                       const next = { ...prev };
                       delete next[aisle.number];
                       return next;
                     });
-                    await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
-                    await queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
-                    toast.success(`Aisle ${aisle.number} removed`);
+                    toast(`Aisle ${aisle.number} removed from draft`);
                   }}
                   className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/80"
                   title="Remove aisle"
