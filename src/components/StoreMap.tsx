@@ -414,24 +414,26 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       return;
     }
 
-    // Position produce at top, 10 aisles in a 2-col grid, checkouts label at bottom
+    // Position produce at top, 10 aisles in a 2-col grid — centered on the floor.
     const positions: { store_id: string; aisle_number: number; x: number; y: number; w: number; h: number }[] = [];
-    // Produce zone — wide bar near entrance
-    positions.push({ store_id: storeId, aisle_number: 0, x: 40, y: 40, w: 300, h: 50 });
-    // 10 aisles in 2 columns
     const cols = 2;
     const aisleW = 90;
     const aisleH = 120;
-    const gapX = (CANVAS_W - cols * aisleW) / (cols + 1);
-    const startY = 110;
+    const blockW = 380;
+    const blockX = (FLOOR_W - blockW) / 2;
+    const gapX = (blockW - cols * aisleW) / (cols + 1);
     const gapY = 16;
+    const produceY = FLOOR_H / 2 - 260;
+    // Produce zone — wide bar near entrance
+    positions.push({ store_id: storeId, aisle_number: 0, x: blockX + 40, y: produceY, w: 300, h: 50 });
+    const startY = produceY + 70;
     for (let i = 0; i < 10; i++) {
       const col = i % cols;
       const row = Math.floor(i / cols);
       positions.push({
         store_id: storeId,
         aisle_number: i + 1,
-        x: gapX + col * (aisleW + gapX),
+        x: blockX + gapX + col * (aisleW + gapX),
         y: startY + row * (aisleH + gapY),
         w: aisleW,
         h: aisleH,
