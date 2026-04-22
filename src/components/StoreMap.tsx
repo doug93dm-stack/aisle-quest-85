@@ -240,6 +240,9 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       const box = localBoxes[aisleNum];
       if (!box) return;
 
+      // Snapshot for undo (keep most recent 3)
+      setUndoStack((prev) => [...prev, localBoxes].slice(-3));
+
       if (mode === "drag") {
         setInteraction({
           type: "drag",
