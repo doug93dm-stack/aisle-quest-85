@@ -383,6 +383,13 @@ const StoreSearch = ({
                         <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
                           <MapPin className="h-3 w-3 shrink-0" />
                           {store.suburb}
+                          {typeof (store as any).distanceKm === "number" && (
+                            <span className="ml-1 text-xs text-muted-foreground/80">
+                              · {(store as any).distanceKm < 1
+                                ? `${Math.round((store as any).distanceKm * 1000)} m`
+                                : `${(store as any).distanceKm.toFixed(1)} km`}
+                            </span>
+                          )}
                         </span>
                       )}
                     </div>
