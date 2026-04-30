@@ -16,6 +16,7 @@ import {
   LocateFixed,
   Check,
   Loader2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -211,15 +212,17 @@ const StoreSearch = ({
   };
 
   // When location is detected (and no search typed), show all stores as
-  // "nearby" placeholder list. Otherwise show smart-filtered results.
-  const baseResults =
-    searchQuery.trim().length === 0 && locationDetected
-      ? stores ?? []
-      : filteredStores;
+  // candidates — they'll be ranked by distance and capped to the 5 closest.
+  // Otherwise show smart-filtered results from the typed query.
+  const isGeolocationMode =
+    searchQuery.trim().length === 0 && locationDetected;
+  const baseResults = isGeolocationMode ? stores ?? [] : filteredStores;
 
   // Annotate with distance and sort closest first when we have user coords.
   const resultsToShow = useMemo(() => {
-    if (!userCoords) return baseResults.map((s) => ({ ...s, distanceKm: null as number | null }));
+    if (!userCoords) {
+      return baseResults.map((s) => ({ ...s, distanceKm: null as number | null }));
+    }
 
     const withDistance = baseResults.map((s) => {
       const lat = (s as any).latitude as number | null;
@@ -232,13 +235,16 @@ const StoreSearch = ({
     });
 
     // Closest first; stores without coordinates fall to the bottom.
-    return withDistance.sort((a, b) => {
+    const sorted = withDistance.sort((a, b) => {
       if (a.distanceKm == null && b.distanceKm == null) return 0;
       if (a.distanceKm == null) return 1;
       if (b.distanceKm == null) return -1;
       return a.distanceKm - b.distanceKm;
     });
-  }, [baseResults, userCoords]);
+
+    // In pure geolocation mode (no typed query), only show the 5 closest.
+    return isGeolocationMode ? sorted.slice(0, 5) : sorted;
+  }, [baseResults, userCoords, isGeolocationMode]);
 
   const selectedStore = stores?.find((s) => s.id === selectedStoreId);
 
@@ -325,8 +331,21 @@ const StoreSearch = ({
               }
             }}
             placeholder="Enter your street address, suburb, or postcode"
-            className="h-11 bg-background pl-9"
+            className="h-11 bg-background pl-9 pr-9"
           />
+          {searchQuery.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setLocationDetected(false);
+              }}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         {/* Info tooltip */}
