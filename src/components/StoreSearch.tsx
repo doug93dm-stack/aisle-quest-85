@@ -58,6 +58,7 @@ const StoreSearch = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [locating, setLocating] = useState(false);
   const [locationDetected, setLocationDetected] = useState(false);
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
 
   const { data: stores } = useQuery({
     queryKey: ["stores"],
@@ -171,11 +172,12 @@ const StoreSearch = ({
     }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
-      () => {
+      (pos) => {
+        setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         setLocationDetected(true);
         setSearchQuery("");
         setLocating(false);
-        toast.success("Location detected — showing nearby stores");
+        toast.success("Location detected — sorted by closest first");
       },
       (err) => {
         setLocating(false);
@@ -189,12 +191,54 @@ const StoreSearch = ({
     );
   };
 
+  // Haversine distance in kilometres between two lat/lng points.
+  const haversineKm = (
+    aLat: number,
+    aLng: number,
+    bLat: number,
+    bLng: number
+  ) => {
+    const R = 6371; // Earth radius in km
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    const dLat = toRad(bLat - aLat);
+    const dLng = toRad(bLng - aLng);
+    const lat1 = toRad(aLat);
+    const lat2 = toRad(bLat);
+    const h =
+      Math.sin(dLat / 2) ** 2 +
+      Math.sin(dLng / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2);
+    return 2 * R * Math.asin(Math.sqrt(h));
+  };
+
   // When location is detected (and no search typed), show all stores as
   // "nearby" placeholder list. Otherwise show smart-filtered results.
-  const resultsToShow =
+  const baseResults =
     searchQuery.trim().length === 0 && locationDetected
       ? stores ?? []
       : filteredStores;
+
+  // Annotate with distance and sort closest first when we have user coords.
+  const resultsToShow = useMemo(() => {
+    if (!userCoords) return baseResults.map((s) => ({ ...s, distanceKm: null as number | null }));
+
+    const withDistance = baseResults.map((s) => {
+      const lat = (s as any).latitude as number | null;
+      const lng = (s as any).longitude as number | null;
+      const distanceKm =
+        typeof lat === "number" && typeof lng === "number"
+          ? haversineKm(userCoords.lat, userCoords.lng, lat, lng)
+          : null;
+      return { ...s, distanceKm };
+    });
+
+    // Closest first; stores without coordinates fall to the bottom.
+    return withDistance.sort((a, b) => {
+      if (a.distanceKm == null && b.distanceKm == null) return 0;
+      if (a.distanceKm == null) return 1;
+      if (b.distanceKm == null) return -1;
+      return a.distanceKm - b.distanceKm;
+    });
+  }, [baseResults, userCoords]);
 
   const selectedStore = stores?.find((s) => s.id === selectedStoreId);
 
@@ -339,6 +383,13 @@ const StoreSearch = ({
                         <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
                           <MapPin className="h-3 w-3 shrink-0" />
                           {store.suburb}
+                          {typeof (store as any).distanceKm === "number" && (
+                            <span className="ml-1 text-xs text-muted-foreground/80">
+                              · {(store as any).distanceKm < 1
+                                ? `${Math.round((store as any).distanceKm * 1000)} m`
+                                : `${(store as any).distanceKm.toFixed(1)} km`}
+                            </span>
+                          )}
                         </span>
                       )}
                     </div>
