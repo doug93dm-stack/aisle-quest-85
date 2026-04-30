@@ -26,6 +26,27 @@ interface StoreSearchProps {
   appName?: string;
 }
 
+// Known retailer brand names — used to split a query like
+// "Coles Mooroolbark" into { retailer: 'Coles', suburb: 'Mooroolbark' }
+// without truncating multi-word suburbs like "Endeavour Hills".
+const KNOWN_RETAILERS = [
+  "woolworths",
+  "woolies",
+  "coles",
+  "aldi",
+  "iga",
+  "costco",
+  "foodworks",
+  "spar",
+];
+
+const titleCase = (s: string) =>
+  s
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ");
+
 const StoreSearch = ({
   selectedStoreId,
   onStoreSelect,
@@ -47,52 +68,76 @@ const StoreSearch = ({
     },
   });
 
-  const filteredStores = useMemo(() => {
-    if (!stores) return [];
-    if (!searchQuery.trim()) return stores;
-    const q = searchQuery.toLowerCase().trim();
-    return stores.filter((s) => {
-      const label = s.suburb ? `${s.name} ${s.suburb}` : s.name;
-      return label.toLowerCase().includes(q);
-    });
-  }, [stores, searchQuery]);
-
+  // Parse the query into a possible retailer + suburb pair, recognising
+  // the known retailer keyword in any position so multi-word suburbs are
+  // preserved.
   const parsedSearch = useMemo(() => {
     const q = searchQuery.trim();
     if (!q) return null;
-    const parts = q.split(/\s+/);
-    if (parts.length >= 2) {
-      return { storeName: parts[0], suburb: parts.slice(1).join(" ") };
+    const tokens = q.split(/\s+/);
+    const lowerTokens = tokens.map((t) => t.toLowerCase());
+    const retailerIdx = lowerTokens.findIndex((t) => KNOWN_RETAILERS.includes(t));
+
+    if (retailerIdx >= 0) {
+      const retailer = tokens[retailerIdx];
+      const rest = [...tokens.slice(0, retailerIdx), ...tokens.slice(retailerIdx + 1)]
+        .join(" ")
+        .trim();
+      return { retailer, suburb: rest, isRetailerOnly: rest.length === 0 };
     }
-    return { storeName: q, suburb: "" };
+    // No known retailer in the query — treat the whole thing as suburb/free text
+    return { retailer: "", suburb: q, isRetailerOnly: false };
   }, [searchQuery]);
+
+  // Smart filter: match if either the retailer name OR the suburb contains
+  // the relevant token. Typing 'Coles' shows only Coles. Typing
+  // 'Mooroolbark' shows only stores in Mooroolbark.
+  const filteredStores = useMemo(() => {
+    if (!stores) return [];
+    if (!parsedSearch) return [];
+
+    const { retailer, suburb } = parsedSearch;
+    const r = retailer.toLowerCase();
+    const s = suburb.toLowerCase();
+
+    return stores.filter((store) => {
+      const storeName = (store.name || "").toLowerCase();
+      const storeSuburb = (store.suburb || "").toLowerCase();
+
+      const retailerOk = r ? storeName.includes(r) : true;
+      const suburbOk = s
+        ? storeSuburb.includes(s) || storeName.includes(s)
+        : true;
+
+      return retailerOk && suburbOk;
+    });
+  }, [stores, parsedSearch]);
 
   const hasExactMatch = useMemo(() => {
     if (!parsedSearch || !stores) return false;
-    const q = searchQuery.toLowerCase().trim();
-    return stores.some((s) => {
-      const label = s.suburb ? `${s.name} ${s.suburb}` : s.name;
-      return label.toLowerCase() === q;
-    });
-  }, [parsedSearch, stores, searchQuery]);
+    const r = parsedSearch.retailer.toLowerCase();
+    const s = parsedSearch.suburb.toLowerCase();
+    return stores.some(
+      (store) =>
+        (store.name || "").toLowerCase() === r &&
+        (store.suburb || "").toLowerCase() === s
+    );
+  }, [parsedSearch, stores]);
 
+  // Only offer "Map this store" when we have BOTH a known retailer and a
+  // suburb, and there is no existing match.
   const showCreateButton =
     !!parsedSearch &&
+    !!parsedSearch.retailer &&
     !!parsedSearch.suburb &&
-    !hasExactMatch &&
-    filteredStores.length === 0;
+    !hasExactMatch;
 
-  const showResults =
-    searchQuery.trim().length > 0 || locationDetected;
+  const showResults = searchQuery.trim().length > 0 || locationDetected;
 
   const createStore = async () => {
     if (!parsedSearch || !user) return;
-    const name =
-      parsedSearch.storeName.charAt(0).toUpperCase() +
-      parsedSearch.storeName.slice(1);
-    const suburb =
-      parsedSearch.suburb.charAt(0).toUpperCase() +
-      parsedSearch.suburb.slice(1);
+    const name = titleCase(parsedSearch.retailer);
+    const suburb = titleCase(parsedSearch.suburb);
 
     const { data, error } = await supabase
       .from("stores")
@@ -127,8 +172,6 @@ const StoreSearch = ({
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       () => {
-        // We don't have store coordinates yet — surface all nearby stores
-        // and let the user pick. Future: filter by coords.
         setLocationDetected(true);
         setSearchQuery("");
         setLocating(false);
@@ -145,6 +188,13 @@ const StoreSearch = ({
       { enableHighAccuracy: true, timeout: 10000 }
     );
   };
+
+  // When location is detected (and no search typed), show all stores as
+  // "nearby" placeholder list. Otherwise show smart-filtered results.
+  const resultsToShow =
+    searchQuery.trim().length === 0 && locationDetected
+      ? stores ?? []
+      : filteredStores;
 
   const selectedStore = stores?.find((s) => s.id === selectedStoreId);
 
@@ -223,7 +273,13 @@ const StoreSearch = ({
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              if (e.target.value.trim().length > 0) {
+                // Typing overrides the "show all nearby" state from geolocation
+                setLocationDetected(false);
+              }
+            }}
             placeholder="Enter your street address, suburb, or postcode"
             className="h-11 bg-background pl-9"
           />
@@ -247,50 +303,70 @@ const StoreSearch = ({
           </Tooltip>
         </div>
 
-        {/* Dynamic results */}
+        {/* Dynamic results — only when typing or after geolocation */}
         {showResults && (
-          <div className="mt-4 rounded-lg border border-border bg-background">
-            <div className="max-h-64 overflow-y-auto p-1">
-              {filteredStores.length > 0 ? (
-                filteredStores.map((store) => (
+          <div className="mt-4 space-y-2">
+            {resultsToShow.length > 0 ? (
+              resultsToShow.map((store) => {
+                const isSelected = store.id === selectedStoreId;
+                return (
                   <button
                     key={store.id}
                     onClick={() => handleSelect(store.id)}
-                    className={`flex w-full items-center gap-2 rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground ${
-                      store.id === selectedStoreId
-                        ? "bg-accent font-medium text-accent-foreground"
-                        : ""
+                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-all hover:border-primary/40 hover:shadow-sm ${
+                      isSelected
+                        ? "border-primary bg-primary/5"
+                        : "border-border bg-background"
                     }`}
                   >
-                    <StoreIcon className="h-4 w-4 shrink-0 text-primary" />
-                    <span className="font-medium">{store.name}</span>
-                    {store.suburb && (
-                      <span className="flex items-center gap-1 text-muted-foreground">
-                        <MapPin className="h-3 w-3" />
-                        {store.suburb}
-                      </span>
-                    )}
-                    {store.published && (
-                      <span className="ml-auto text-xs text-primary">Public</span>
+                    {/* Store logo / icon badge */}
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <StoreIcon className="h-5 w-5" />
+                    </div>
+
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-semibold text-foreground">
+                          {store.name}
+                        </span>
+                        {store.published && (
+                          <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
+                            Public
+                          </span>
+                        )}
+                      </div>
+                      {store.suburb && (
+                        <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
+                          <MapPin className="h-3 w-3 shrink-0" />
+                          {store.suburb}
+                        </span>
+                      )}
+                    </div>
+
+                    {isSelected && (
+                      <Check className="h-4 w-4 shrink-0 text-primary" />
                     )}
                   </button>
-                ))
-              ) : !showCreateButton ? (
-                <p className="px-3 py-3 text-sm text-muted-foreground">
-                  No stores found. Try "Coles Richmond".
+                );
+              })
+            ) : (
+              <div className="rounded-xl border border-dashed border-border bg-background px-4 py-6 text-center">
+                <p className="text-sm text-muted-foreground">
+                  No stores found in this area. Try a different postcode.
                 </p>
-              ) : null}
+              </div>
+            )}
 
-              {showCreateButton && parsedSearch && (
-                <button
-                  onClick={createStore}
-                  className="flex w-full items-center gap-2 rounded-md border-t border-border px-3 py-3 text-left text-sm font-medium text-primary transition-colors hover:bg-accent"
-                >
-                  <Plus className="h-4 w-4" />
-                  Map this store: {parsedSearch.storeName} - {parsedSearch.suburb}
-                </button>
-              )}
-            </div>
+            {showCreateButton && parsedSearch && (
+              <button
+                onClick={createStore}
+                className="flex w-full items-center gap-2 rounded-xl border border-dashed border-primary/40 bg-primary/5 px-4 py-3 text-left text-sm font-medium text-primary transition-colors hover:bg-primary/10"
+              >
+                <Plus className="h-4 w-4" />
+                Map this store: {titleCase(parsedSearch.retailer)} —{" "}
+                {titleCase(parsedSearch.suburb)}
+              </button>
+            )}
           </div>
         )}
       </Card>
