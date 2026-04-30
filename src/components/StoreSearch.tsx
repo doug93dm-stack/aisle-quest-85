@@ -58,6 +58,7 @@ const StoreSearch = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [locating, setLocating] = useState(false);
   const [locationDetected, setLocationDetected] = useState(false);
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
 
   const { data: stores } = useQuery({
     queryKey: ["stores"],
