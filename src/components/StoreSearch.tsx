@@ -330,8 +330,21 @@ const StoreSearch = ({
               }
             }}
             placeholder="Enter your street address, suburb, or postcode"
-            className="h-11 bg-background pl-9"
+            className="h-11 bg-background pl-9 pr-9"
           />
+          {searchQuery.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setLocationDetected(false);
+              }}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         {/* Info tooltip */}
