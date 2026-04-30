@@ -1,0 +1,2 @@
+UPDATE public.stores SET name = 'Woolworths', suburb = 'Endeavour Hills' WHERE id = 'f0c3e9a3-bc47-40dd-baa5-573a086a7c14';
+UPDATE public.stores SET name = 'Woolworths', suburb = 'Rowville' WHERE id = '1d79542a-1716-4956-b0eb-4b43b7e9abd8';
