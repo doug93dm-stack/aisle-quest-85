@@ -7,6 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import {
   Search,
   Store as StoreIcon,
   Plus,
@@ -45,6 +52,13 @@ const StoreSearch = ({
   const [locating, setLocating] = useState(false);
   const [locationDetected, setLocationDetected] = useState(false);
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+
+  // Create store modal state
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newStoreName, setNewStoreName] = useState("");
+  const [newStoreSuburb, setNewStoreSuburb] = useState("");
+  const [newStoreAddress, setNewStoreAddress] = useState("");
+  const [creating, setCreating] = useState(false);
 
   const { data: stores } = useQuery({
     queryKey: ["stores"],
@@ -90,32 +104,47 @@ const StoreSearch = ({
     });
   }, [storesWithSuburb, parsedSearch]);
 
-  const hasExactMatch = useMemo(() => {
-    if (!parsedSearch || !storesWithSuburb) return false;
-    const r = parsedSearch.retailer.toLowerCase();
-    const s = parsedSearch.suburb.toLowerCase();
-    return storesWithSuburb.some(
-      (store) => (store.name || "").toLowerCase() === r && (store.suburb || "").toLowerCase() === s
-    );
-  }, [parsedSearch, storesWithSuburb]);
-
-  const showCreateButton = !!parsedSearch && !!parsedSearch.retailer && !!parsedSearch.suburb && !hasExactMatch;
   const showResults = searchQuery.trim().length > 0 || locationDetected;
 
-  const createStore = async () => {
-    if (!parsedSearch || !user) return;
-    const name = titleCase(parsedSearch.retailer);
-    const suburb = titleCase(parsedSearch.suburb);
+  const handleOpenCreateModal = () => {
+    // Pre-fill from parsed search if available
+    if (parsedSearch) {
+      setNewStoreName(parsedSearch.retailer ? titleCase(parsedSearch.retailer) : "");
+      setNewStoreSuburb(parsedSearch.suburb ? titleCase(parsedSearch.suburb) : "");
+    } else {
+      setNewStoreName("");
+      setNewStoreSuburb(userCoords ? "" : "");
+    }
+    // Auto-fill suburb from search query if no retailer was detected
+    if (!parsedSearch?.retailer && searchQuery.trim()) {
+      setNewStoreSuburb(titleCase(searchQuery.trim()));
+      setNewStoreName("");
+    }
+    setNewStoreAddress("");
+    setShowCreateModal(true);
+  };
+
+  const handleCreateStore = async () => {
+    if (!user) { toast.error("Please sign in to add a store"); return; }
+    if (!newStoreName.trim() || !newStoreSuburb.trim()) {
+      toast.error("Store name and suburb are required");
+      return;
+    }
+    setCreating(true);
+    const name = titleCase(newStoreName);
+    const suburb = titleCase(newStoreSuburb);
     const { data, error } = await supabase
       .from("stores")
       .insert({ name, suburb, created_by: user.id })
       .select()
       .single();
+    setCreating(false);
     if (error) { toast.error("Couldn't create store"); return; }
     await queryClient.invalidateQueries({ queryKey: ["stores"] });
     onStoreSelect(data.id);
     setSearchQuery("");
-    toast.success(`Created "${name} - ${suburb}". You can now map its aisles!`);
+    setShowCreateModal(false);
+    toast.success(`Created "${name} — ${suburb}". You can now map its aisles!`);
   };
 
   const handleSelect = (storeId: string) => {
@@ -275,55 +304,117 @@ const StoreSearch = ({
         {showResults && (
           <div className="mt-4 space-y-2">
             {resultsToShow.length > 0 ? (
-              resultsToShow.map((store) => {
-                const isSelected = store.id === selectedStoreId;
-                return (
-                  <button
-                    key={store.id}
-                    onClick={() => handleSelect(store.id)}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-all hover:border-primary/40 hover:shadow-sm ${
-                      isSelected ? "border-primary bg-primary/5" : "border-border bg-background"
-                    }`}
-                  >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                      <StoreIcon className="h-5 w-5" />
-                    </div>
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-semibold text-foreground">{store.name}</span>
-                      <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
-                        <MapPin className="h-3 w-3 shrink-0" />
-                        {store.suburb}
-                        {typeof store.distanceKm === "number" && (
-                          <span className="ml-1 text-xs text-muted-foreground/80">
-                            · {store.distanceKm < 1
-                              ? `${Math.round(store.distanceKm * 1000)} m`
-                              : `${store.distanceKm.toFixed(1)} km`}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    {isSelected && <Check className="h-4 w-4 shrink-0 text-primary" />}
-                  </button>
-                );
-              })
-            ) : (
-              <div className="rounded-xl border border-dashed border-border bg-background px-4 py-6 text-center">
-                <p className="text-sm text-muted-foreground">No stores found in this area. Try a different postcode.</p>
-              </div>
-            )}
+              <>
+                {resultsToShow.map((store) => {
+                  const isSelected = store.id === selectedStoreId;
+                  return (
+                    <button
+                      key={store.id}
+                      onClick={() => handleSelect(store.id)}
+                      className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-all hover:border-primary/40 hover:shadow-sm ${
+                        isSelected ? "border-primary bg-primary/5" : "border-border bg-background"
+                      }`}
+                    >
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <StoreIcon className="h-5 w-5" />
+                      </div>
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-semibold text-foreground">{store.name}</span>
+                        <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
+                          <MapPin className="h-3 w-3 shrink-0" />
+                          {store.suburb}
+                          {typeof store.distanceKm === "number" && (
+                            <span className="ml-1 text-xs text-muted-foreground/80">
+                              · {store.distanceKm < 1
+                                ? `${Math.round(store.distanceKm * 1000)} m`
+                                : `${store.distanceKm.toFixed(1)} km`}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      {isSelected && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                    </button>
+                  );
+                })}
 
-            {showCreateButton && parsedSearch && (
-              <button
-                onClick={createStore}
-                className="flex w-full items-center gap-2 rounded-xl border border-dashed border-primary/40 bg-primary/5 px-4 py-3 text-left text-sm font-medium text-primary transition-colors hover:bg-primary/10"
-              >
-                <Plus className="h-4 w-4" />
-                Map this store: {titleCase(parsedSearch.retailer)} — {titleCase(parsedSearch.suburb)}
-              </button>
+                {/* Persistent "Can't find your store?" below results */}
+                <button
+                  onClick={handleOpenCreateModal}
+                  className="flex w-full items-center gap-2 rounded-xl border border-dashed border-primary/40 bg-primary/5 px-4 py-3 text-left text-sm font-medium text-primary transition-colors hover:bg-primary/10"
+                >
+                  <Plus className="h-4 w-4" />
+                  Can't find your store? Add it here.
+                </button>
+              </>
+            ) : (
+              /* No results state */
+              <div className="rounded-xl border border-dashed border-border bg-background px-4 py-6 text-center">
+                <p className="text-sm text-muted-foreground mb-3">
+                  We couldn't find a matching store nearby.
+                </p>
+                <Button
+                  onClick={handleOpenCreateModal}
+                  className="gap-2"
+                >
+                  <Plus className="h-4 w-4" />
+                  Create New Store
+                </Button>
+              </div>
             )}
           </div>
         )}
       </Card>
+
+      {/* Create Store Modal */}
+      <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add a New Store</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div className="space-y-2">
+              <Label htmlFor="store-name">Store Name</Label>
+              <Input
+                id="store-name"
+                value={newStoreName}
+                onChange={(e) => setNewStoreName(e.target.value)}
+                placeholder="e.g. Coles, IGA, local grocer"
+                className="h-11"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="store-suburb">Suburb</Label>
+              <Input
+                id="store-suburb"
+                value={newStoreSuburb}
+                onChange={(e) => setNewStoreSuburb(e.target.value)}
+                placeholder="e.g. Lilydale"
+                className="h-11"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="store-address">
+                Address <span className="text-muted-foreground font-normal">(optional)</span>
+              </Label>
+              <Input
+                id="store-address"
+                value={newStoreAddress}
+                onChange={(e) => setNewStoreAddress(e.target.value)}
+                placeholder="e.g. 123 Main St"
+                className="h-11"
+              />
+            </div>
+            <Button
+              onClick={handleCreateStore}
+              disabled={creating || !newStoreName.trim() || !newStoreSuburb.trim()}
+              className="h-11 w-full gap-2 font-semibold"
+            >
+              {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              {creating ? "Creating..." : "Create Store"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
