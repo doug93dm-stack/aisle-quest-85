@@ -3,8 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle } from "lucide-react";
+import { Plus, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle, Users } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useFamily } from "@/hooks/useFamily";
 import { toast } from "sonner";
 import StoreSearch from "@/components/StoreSearch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -12,6 +13,7 @@ import StoreMap from "@/components/StoreMap";
 import UserBadges from "@/components/UserBadges";
 import BulkImport from "@/components/BulkImport";
 import InstallPrompt from "@/components/InstallPrompt";
+import FamilySettings from "@/components/FamilySettings";
 import { useCategoryLookup } from "@/hooks/useCategoryLookup";
 
 class MapErrorBoundary extends Component<{ children: ReactNode; onReset?: () => void }, { hasError: boolean }> {
@@ -35,21 +37,60 @@ class MapErrorBoundary extends Component<{ children: ReactNode; onReset?: () => 
   }
 }
 
-interface GroceryItem {
+interface ShoppingItem {
   id: string;
   name: string;
   aisle: number | null;
   checked: boolean;
+  family_id: string;
+  store_id: string | null;
+  added_by: string;
 }
 
 const GroceryList = () => {
   const { signOut, user } = useAuth();
-  const [items, setItems] = useState<GroceryItem[]>([]);
+  const { familyId, membershipLoading } = useFamily();
   const [inputValue, setInputValue] = useState("");
   const [selectedStoreId, setSelectedStoreId] = useState<string>("");
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("list");
   const storeSearchRef = useRef<HTMLDivElement>(null);
+
+  // Fetch shopping items from DB scoped to family
+  const { data: items = [] } = useQuery({
+    queryKey: ["shopping-items", familyId, selectedStoreId],
+    queryFn: async () => {
+      if (!familyId) return [];
+      let query = supabase
+        .from("shopping_items")
+        .select("*")
+        .eq("family_id", familyId)
+        .order("created_at", { ascending: true });
+      if (selectedStoreId) {
+        query = query.eq("store_id", selectedStoreId);
+      }
+      const { data, error } = await query;
+      if (error) throw error;
+      return (data ?? []) as ShoppingItem[];
+    },
+    enabled: !!familyId,
+  });
+
+  // Realtime subscription for shopping_items
+  useEffect(() => {
+    if (!familyId) return;
+    const channel = supabase
+      .channel("shopping-items-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "shopping_items", filter: `family_id=eq.${familyId}` },
+        () => {
+          queryClient.invalidateQueries({ queryKey: ["shopping-items", familyId, selectedStoreId] });
+        }
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [familyId, selectedStoreId, queryClient]);
 
   const { data: stores } = useQuery({
     queryKey: ["stores"],
@@ -74,13 +115,11 @@ const GroceryList = () => {
     enabled: !!selectedStoreId,
   });
 
-  const { smartLookupAisle, learnBrandCategory, findCategoryForItem } = useCategoryLookup(
+  const { smartLookupAisle } = useCategoryLookup(
     aisleMap?.map((a) => ({ aisle_number: a.aisle_number, item_name: a.item_name }))
   );
 
-  const lookupAisle = (itemName: string): number | null => {
-    return smartLookupAisle(itemName);
-  };
+  const lookupAisle = (itemName: string): number | null => smartLookupAisle(itemName);
 
   const lookupGlobalAisle = async (itemName: string): Promise<number | null> => {
     const normalized = itemName.toLowerCase().trim();
@@ -89,18 +128,12 @@ const GroceryList = () => {
       .select("aisle_number")
       .eq("item_name", normalized);
     if (error || !data || data.length === 0) return null;
-    // Return the most common aisle number across all stores
     const counts: Record<number, number> = {};
-    data.forEach((row) => {
-      counts[row.aisle_number] = (counts[row.aisle_number] || 0) + 1;
-    });
-    return parseInt(
-      Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]
-    );
+    data.forEach((row) => { counts[row.aisle_number] = (counts[row.aisle_number] || 0) + 1; });
+    return parseInt(Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]);
   };
 
   const seedingRef = useRef<Set<string>>(new Set());
-
   const seedUniversalTemplate = async (storeId: string) => {
     if (seedingRef.current.has(storeId)) return;
     seedingRef.current.add(storeId);
@@ -115,7 +148,6 @@ const GroceryList = () => {
     }
   };
 
-  // Auto-seed universal template for stores with no aisle data
   useEffect(() => {
     if (selectedStoreId && aisleMap && aisleMap.length === 0) {
       seedUniversalTemplate(selectedStoreId);
@@ -124,75 +156,73 @@ const GroceryList = () => {
 
   const handleStoreChange = (storeId: string) => {
     setSelectedStoreId(storeId);
-    setItems((prev) => prev.map((item) => ({ ...item, aisle: null })));
   };
-
-  // Re-lookup aisles when aisleMap changes (e.g. after store switch)
-  const itemsWithAisles = items.map((item) => {
-    if (item.aisle !== null) return item;
-    const aisle = lookupAisle(item.name);
-    if (aisle !== null) return { ...item, aisle };
-    return item;
-  });
-
-  // Sync back if aisles were resolved
-  if (itemsWithAisles.some((item, i) => item.aisle !== items[i].aisle)) {
-    setItems(itemsWithAisles.sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999)));
-  }
 
   const addItem = async () => {
     const name = inputValue.trim();
     if (!name) return;
-    if (!selectedStoreId) {
-      toast.error("Please select a store first");
-      return;
-    }
+    if (!selectedStoreId) { toast.error("Please select a store first"); return; }
+    if (!familyId) { toast.error("Please create or join a family first"); return; }
+    if (!user) return;
+
     if (items.some((i) => i.name.toLowerCase() === name.toLowerCase() && !i.checked)) {
       toast.error("Item already on your list");
       return;
     }
-    let aisle = lookupAisle(name);
 
+    let aisle = lookupAisle(name);
     if (aisle === null) {
       const suggested = await lookupGlobalAisle(name);
       if (suggested !== null) aisle = suggested;
     }
 
-    const newItem: GroceryItem = { id: crypto.randomUUID(), name, aisle, checked: false };
-    setItems((prev) =>
-      [...prev, newItem].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
-    );
+    const { error } = await supabase.from("shopping_items").insert({
+      family_id: familyId,
+      store_id: selectedStoreId,
+      name,
+      aisle,
+      checked: false,
+      added_by: user.id,
+    });
+    if (error) { toast.error("Failed to add item"); return; }
     setInputValue("");
   };
 
-  const toggleItem = (id: string) => {
-    setItems((prev) => prev.map((i) => (i.id === id ? { ...i, checked: !i.checked } : i)));
+  const toggleItem = async (id: string) => {
+    const item = items.find((i) => i.id === id);
+    if (!item) return;
+    await supabase.from("shopping_items").update({ checked: !item.checked }).eq("id", id);
   };
 
-  const removeItem = (id: string) => {
-    setItems((prev) => prev.filter((i) => i.id !== id));
+  const removeItem = async (id: string) => {
+    await supabase.from("shopping_items").delete().eq("id", id);
   };
 
-  const clearChecked = () => {
-    setItems((prev) => prev.filter((i) => !i.checked));
+  const clearChecked = async () => {
+    const checkedIds = items.filter((i) => i.checked).map((i) => i.id);
+    if (checkedIds.length === 0) return;
+    await supabase.from("shopping_items").delete().in("id", checkedIds);
   };
 
-  const handleBulkImport = (imported: { name: string; aisle: number | null }[]) => {
-    const newItems: GroceryItem[] = imported.map((item) => ({
-      id: crypto.randomUUID(),
+  const handleBulkImport = async (imported: { name: string; aisle: number | null }[]) => {
+    if (!familyId || !user) return;
+    const rows = imported.map((item) => ({
+      family_id: familyId,
+      store_id: selectedStoreId || null,
       name: item.name,
       aisle: item.aisle,
       checked: false,
+      added_by: user.id,
     }));
-    setItems((prev) =>
-      [...prev, ...newItems].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999))
-    );
+    await supabase.from("shopping_items").insert(rows);
   };
 
-  const uncheckedItems = items.filter((i) => !i.checked);
-  const checkedItems = items.filter((i) => i.checked);
+  // Sort items by aisle
+  const sortedItems = [...items].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999));
+  const uncheckedItems = sortedItems.filter((i) => !i.checked);
+  const checkedItems = sortedItems.filter((i) => i.checked);
 
-  const grouped = uncheckedItems.reduce<Record<string, GroceryItem[]>>((acc, item) => {
+  const grouped = uncheckedItems.reduce<Record<string, ShoppingItem[]>>((acc, item) => {
     const key = item.aisle !== null ? `Aisle ${item.aisle}` : "Unknown Aisle";
     if (!acc[key]) acc[key] = [];
     acc[key].push(item);
@@ -211,6 +241,31 @@ const GroceryList = () => {
       ? `${selectedStore.name} - ${selectedStore.suburb}`
       : selectedStore.name
     : undefined;
+
+  // Show family setup prompt if user has no family
+  if (!membershipLoading && !familyId && activeTab !== "family") {
+    return (
+      <div className="min-h-screen bg-background px-4 py-8">
+        <div className="mx-auto max-w-md">
+          <div className="mb-6 flex items-start justify-between">
+            <div className="text-center flex-1">
+              <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5">
+                <ShoppingCart className="h-4 w-4 text-primary" />
+                <span className="text-sm font-medium text-primary">ShopMap</span>
+              </div>
+              <h1 className="text-2xl font-bold text-foreground">Welcome!</h1>
+              <p className="text-sm text-muted-foreground">Create or join a family to start your shared shopping list</p>
+            </div>
+            <button onClick={signOut} className="mt-1 p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out">
+              <LogOut className="h-5 w-5" />
+            </button>
+          </div>
+          <FamilySettings onBack={() => {}} />
+          <InstallPrompt />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
@@ -248,24 +303,25 @@ const GroceryList = () => {
           }
           setActiveTab(v);
         }} className="w-full">
-          <TabsList className="mb-4 grid w-full grid-cols-2">
+          <TabsList className="mb-4 grid w-full grid-cols-3">
             <TabsTrigger value="list" className="flex items-center gap-2">
               <ShoppingCart className="h-4 w-4" />
-              Grocery List
+              List
             </TabsTrigger>
             <TabsTrigger value="map" className="flex items-center gap-2">
               <Map className="h-4 w-4" />
-              Store Map
+              Map
+            </TabsTrigger>
+            <TabsTrigger value="family" className="flex items-center gap-2">
+              <Users className="h-4 w-4" />
+              Family
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="list">
             {/* Input */}
             <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                addItem();
-              }}
+              onSubmit={(e) => { e.preventDefault(); addItem(); }}
               className="mb-6 flex gap-2"
             >
               <Input
@@ -402,9 +458,12 @@ const GroceryList = () => {
               </div>
             )}
           </TabsContent>
+
+          <TabsContent value="family">
+            <FamilySettings onBack={() => setActiveTab("list")} />
+          </TabsContent>
         </Tabs>
       </div>
-
 
       <InstallPrompt />
     </div>
