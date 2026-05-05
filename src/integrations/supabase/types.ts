@@ -108,6 +108,56 @@ export type Database = {
         }
         Relationships: []
       }
+      families: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          invite_code: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          invite_code?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          invite_code?: string
+        }
+        Relationships: []
+      }
+      family_members: {
+        Row: {
+          family_id: string
+          id: string
+          joined_at: string
+          user_id: string
+        }
+        Insert: {
+          family_id: string
+          id?: string
+          joined_at?: string
+          user_id: string
+        }
+        Update: {
+          family_id?: string
+          id?: string
+          joined_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "family_members_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       keyword_categories: {
         Row: {
           category: string
@@ -128,6 +178,54 @@ export type Database = {
           keyword?: string
         }
         Relationships: []
+      }
+      shopping_items: {
+        Row: {
+          added_by: string
+          aisle: number | null
+          checked: boolean
+          created_at: string
+          family_id: string
+          id: string
+          name: string
+          store_id: string | null
+        }
+        Insert: {
+          added_by: string
+          aisle?: number | null
+          checked?: boolean
+          created_at?: string
+          family_id: string
+          id?: string
+          name: string
+          store_id?: string | null
+        }
+        Update: {
+          added_by?: string
+          aisle?: number | null
+          checked?: boolean
+          created_at?: string
+          family_id?: string
+          id?: string
+          name?: string
+          store_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopping_items_family_id_fkey"
+            columns: ["family_id"]
+            isOneToOne: false
+            referencedRelation: "families"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shopping_items_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       store_verifications: {
         Row: {
@@ -200,6 +298,7 @@ export type Database = {
         Args: { p_store_id: string }
         Returns: number
       }
+      get_user_family_id: { Args: { p_user_id: string }; Returns: string }
       get_user_verification_count: {
         Args: { p_user_id: string }
         Returns: number
