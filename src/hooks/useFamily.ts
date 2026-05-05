@@ -1,0 +1,116 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { toast } from "sonner";
+
+export const useFamily = () => {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  const { data: membership, isLoading: membershipLoading } = useQuery({
+    queryKey: ["family-membership", user?.id],
+    queryFn: async () => {
+      if (!user) return null;
+      const { data, error } = await supabase
+        .from("family_members")
+        .select("*, families(*)")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!user,
+  });
+
+  const familyId = membership?.family_id ?? null;
+  const family = membership?.families ?? null;
+
+  const { data: members } = useQuery({
+    queryKey: ["family-members", familyId],
+    queryFn: async () => {
+      if (!familyId) return [];
+      const { data, error } = await supabase
+        .from("family_members")
+        .select("*")
+        .eq("family_id", familyId);
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!familyId,
+  });
+
+  const createFamily = async () => {
+    if (!user) return;
+    const { data: newFamily, error: createError } = await supabase
+      .from("families")
+      .insert({ created_by: user.id })
+      .select()
+      .single();
+    if (createError || !newFamily) {
+      toast.error("Failed to create family");
+      return;
+    }
+    const { error: joinError } = await supabase
+      .from("family_members")
+      .insert({ family_id: newFamily.id, user_id: user.id });
+    if (joinError) {
+      toast.error("Failed to join family");
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: ["family-membership"] });
+    toast.success("Family created!");
+  };
+
+  const joinFamily = async (inviteCode: string) => {
+    if (!user) return;
+    // Look up family by invite code - we need to search without RLS restriction
+    // Since the user isn't a member yet, we use a direct match approach
+    const { data: foundFamily, error: lookupError } = await supabase
+      .from("families")
+      .select("id")
+      .eq("invite_code", inviteCode.trim().toLowerCase())
+      .maybeSingle();
+    if (lookupError || !foundFamily) {
+      toast.error("Invalid invite code");
+      return;
+    }
+    const { error: joinError } = await supabase
+      .from("family_members")
+      .insert({ family_id: foundFamily.id, user_id: user.id });
+    if (joinError) {
+      if (joinError.code === "23505") {
+        toast.error("You're already in this family");
+      } else {
+        toast.error("Failed to join family");
+      }
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: ["family-membership"] });
+    toast.success("Joined family successfully!");
+  };
+
+  const leaveFamily = async () => {
+    if (!user || !familyId) return;
+    const { error } = await supabase
+      .from("family_members")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("family_id", familyId);
+    if (error) {
+      toast.error("Failed to leave family");
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: ["family-membership"] });
+    toast.success("Left family");
+  };
+
+  return {
+    familyId,
+    family,
+    members: members ?? [],
+    membershipLoading,
+    createFamily,
+    joinFamily,
+    leaveFamily,
+  };
+};
