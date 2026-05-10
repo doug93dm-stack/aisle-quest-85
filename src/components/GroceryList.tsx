@@ -168,7 +168,6 @@ const GroceryList = () => {
     const name = inputValue.trim();
     if (!name) return;
     if (!selectedStoreId) { toast.error("Please select a store first"); return; }
-    if (!familyId) { toast.error("Please create or join a family first"); return; }
     if (!user) return;
 
     if (items.some((i) => i.name.toLowerCase() === name.toLowerCase() && !i.checked)) {
@@ -183,7 +182,7 @@ const GroceryList = () => {
     }
 
     const { error } = await supabase.from("shopping_items").insert({
-      family_id: familyId,
+      family_id: familyId || null,
       store_id: selectedStoreId,
       name,
       aisle,
