@@ -49,7 +49,7 @@ interface ShoppingItem {
 
 const GroceryList = () => {
   const { signOut, user } = useAuth();
-  const { familyId, membershipLoading } = useFamily();
+  const { familyId } = useFamily();
   const [inputValue, setInputValue] = useState("");
   const [selectedStoreId, setSelectedStoreId] = useState<string>("");
   const queryClient = useQueryClient();
