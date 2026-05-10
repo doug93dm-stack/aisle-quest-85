@@ -56,16 +56,22 @@ const GroceryList = () => {
   const [activeTab, setActiveTab] = useState("list");
   const storeSearchRef = useRef<HTMLDivElement>(null);
 
-  // Fetch shopping items from DB scoped to family
+  // Fetch shopping items from DB scoped to family or personal
   const { data: items = [] } = useQuery({
-    queryKey: ["shopping-items", familyId, selectedStoreId],
+    queryKey: ["shopping-items", familyId, selectedStoreId, user?.id],
     queryFn: async () => {
-      if (!familyId) return [];
+      if (!user) return [];
       let query = supabase
         .from("shopping_items")
         .select("*")
-        .eq("family_id", familyId)
         .order("created_at", { ascending: true });
+
+      if (familyId) {
+        query = query.eq("family_id", familyId);
+      } else {
+        query = query.is("family_id", null).eq("added_by", user.id);
+      }
+
       if (selectedStoreId) {
         query = query.eq("store_id", selectedStoreId);
       }
@@ -73,7 +79,7 @@ const GroceryList = () => {
       if (error) throw error;
       return (data ?? []) as ShoppingItem[];
     },
-    enabled: !!familyId,
+    enabled: !!user,
   });
 
   // Realtime subscription for shopping_items
