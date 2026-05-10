@@ -210,9 +210,9 @@ const GroceryList = () => {
   };
 
   const handleBulkImport = async (imported: { name: string; aisle: number | null }[]) => {
-    if (!familyId || !user) return;
+    if (!user) return;
     const rows = imported.map((item) => ({
-      family_id: familyId,
+      family_id: familyId || null,
       store_id: selectedStoreId || null,
       name: item.name,
       aisle: item.aisle,
