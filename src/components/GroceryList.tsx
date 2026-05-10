@@ -42,7 +42,7 @@ interface ShoppingItem {
   name: string;
   aisle: number | null;
   checked: boolean;
-  family_id: string;
+  family_id: string | null;
   store_id: string | null;
   added_by: string;
 }
