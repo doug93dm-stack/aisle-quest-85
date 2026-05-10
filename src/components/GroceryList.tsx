@@ -42,30 +42,36 @@ interface ShoppingItem {
   name: string;
   aisle: number | null;
   checked: boolean;
-  family_id: string;
+  family_id: string | null;
   store_id: string | null;
   added_by: string;
 }
 
 const GroceryList = () => {
   const { signOut, user } = useAuth();
-  const { familyId, membershipLoading } = useFamily();
+  const { familyId } = useFamily();
   const [inputValue, setInputValue] = useState("");
   const [selectedStoreId, setSelectedStoreId] = useState<string>("");
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("list");
   const storeSearchRef = useRef<HTMLDivElement>(null);
 
-  // Fetch shopping items from DB scoped to family
+  // Fetch shopping items from DB scoped to family or personal
   const { data: items = [] } = useQuery({
-    queryKey: ["shopping-items", familyId, selectedStoreId],
+    queryKey: ["shopping-items", familyId, selectedStoreId, user?.id],
     queryFn: async () => {
-      if (!familyId) return [];
+      if (!user) return [];
       let query = supabase
         .from("shopping_items")
         .select("*")
-        .eq("family_id", familyId)
         .order("created_at", { ascending: true });
+
+      if (familyId) {
+        query = query.eq("family_id", familyId);
+      } else {
+        query = query.is("family_id", null).eq("added_by", user.id);
+      }
+
       if (selectedStoreId) {
         query = query.eq("store_id", selectedStoreId);
       }
@@ -73,24 +79,24 @@ const GroceryList = () => {
       if (error) throw error;
       return (data ?? []) as ShoppingItem[];
     },
-    enabled: !!familyId,
+    enabled: !!user,
   });
 
   // Realtime subscription for shopping_items
   useEffect(() => {
-    if (!familyId) return;
+    if (!user) return;
     const channel = supabase
       .channel("shopping-items-realtime")
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "shopping_items", filter: `family_id=eq.${familyId}` },
+        { event: "*", schema: "public", table: "shopping_items" },
         () => {
-          queryClient.invalidateQueries({ queryKey: ["shopping-items", familyId, selectedStoreId] });
+          queryClient.invalidateQueries({ queryKey: ["shopping-items", familyId, selectedStoreId, user.id] });
         }
       )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [familyId, selectedStoreId, queryClient]);
+  }, [familyId, selectedStoreId, user?.id, queryClient]);
 
   const { data: stores } = useQuery({
     queryKey: ["stores"],
@@ -162,7 +168,6 @@ const GroceryList = () => {
     const name = inputValue.trim();
     if (!name) return;
     if (!selectedStoreId) { toast.error("Please select a store first"); return; }
-    if (!familyId) { toast.error("Please create or join a family first"); return; }
     if (!user) return;
 
     if (items.some((i) => i.name.toLowerCase() === name.toLowerCase() && !i.checked)) {
@@ -177,7 +182,7 @@ const GroceryList = () => {
     }
 
     const { error } = await supabase.from("shopping_items").insert({
-      family_id: familyId,
+      family_id: familyId || null,
       store_id: selectedStoreId,
       name,
       aisle,
@@ -205,9 +210,9 @@ const GroceryList = () => {
   };
 
   const handleBulkImport = async (imported: { name: string; aisle: number | null }[]) => {
-    if (!familyId || !user) return;
+    if (!user) return;
     const rows = imported.map((item) => ({
-      family_id: familyId,
+      family_id: familyId || null,
       store_id: selectedStoreId || null,
       name: item.name,
       aisle: item.aisle,
@@ -242,30 +247,6 @@ const GroceryList = () => {
       : selectedStore.name
     : undefined;
 
-  // Show family setup prompt if user has no family
-  if (!membershipLoading && !familyId && activeTab !== "family") {
-    return (
-      <div className="min-h-screen bg-background px-4 py-8">
-        <div className="mx-auto max-w-md">
-          <div className="mb-6 flex items-start justify-between">
-            <div className="text-center flex-1">
-              <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5">
-                <ShoppingCart className="h-4 w-4 text-primary" />
-                <span className="text-sm font-medium text-primary">ShopMap</span>
-              </div>
-              <h1 className="text-2xl font-bold text-foreground">Welcome!</h1>
-              <p className="text-sm text-muted-foreground">Create or join a family to start your shared shopping list</p>
-            </div>
-            <button onClick={signOut} className="mt-1 p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out">
-              <LogOut className="h-5 w-5" />
-            </button>
-          </div>
-          <FamilySettings onBack={() => {}} />
-          <InstallPrompt />
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
