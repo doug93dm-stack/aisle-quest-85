@@ -84,19 +84,19 @@ const GroceryList = () => {
 
   // Realtime subscription for shopping_items
   useEffect(() => {
-    if (!familyId) return;
+    if (!user) return;
     const channel = supabase
       .channel("shopping-items-realtime")
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "shopping_items", filter: `family_id=eq.${familyId}` },
+        { event: "*", schema: "public", table: "shopping_items" },
         () => {
-          queryClient.invalidateQueries({ queryKey: ["shopping-items", familyId, selectedStoreId] });
+          queryClient.invalidateQueries({ queryKey: ["shopping-items", familyId, selectedStoreId, user.id] });
         }
       )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [familyId, selectedStoreId, queryClient]);
+  }, [familyId, selectedStoreId, user?.id, queryClient]);
 
   const { data: stores } = useQuery({
     queryKey: ["stores"],
