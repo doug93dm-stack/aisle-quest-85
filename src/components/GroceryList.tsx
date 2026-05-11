@@ -69,7 +69,7 @@ const GroceryList = () => {
 
   // Fetch shopping items from DB scoped to family or personal
   const { data: items = [] } = useQuery({
-    queryKey: ["shopping-items", familyId, selectedStoreId, user?.id],
+    queryKey: ["shopping-items", familyId, selectedStoreId, user?.id, showAllStores],
     queryFn: async () => {
       if (!user) return [];
       let query = supabase
@@ -83,7 +83,7 @@ const GroceryList = () => {
         query = query.is("family_id", null).eq("added_by", user.id);
       }
 
-      if (selectedStoreId) {
+      if (selectedStoreId && !showAllStores) {
         query = query.eq("store_id", selectedStoreId);
       }
       const { data, error } = await query;
