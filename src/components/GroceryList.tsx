@@ -454,6 +454,7 @@ const GroceryList = () => {
       </div>
 
       <InstallPrompt />
+      <Tutorial open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
     </div>
   );
 };
