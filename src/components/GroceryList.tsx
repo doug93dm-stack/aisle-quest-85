@@ -56,6 +56,7 @@ const GroceryList = () => {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("list");
   const storeSearchRef = useRef<HTMLDivElement>(null);
+  const { open: tutorialOpen, setOpen: setTutorialOpen } = useTutorial();
 
   // Fetch shopping items from DB scoped to family or personal
   const { data: items = [] } = useQuery({
