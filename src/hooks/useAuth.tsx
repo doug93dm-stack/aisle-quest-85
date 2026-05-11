@@ -27,6 +27,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
 
     supabase.auth.getSession().then(({ data: { session } }) => {
+      // If "remember me" was unchecked and this is a fresh browser session, sign out.
+      const remember = localStorage.getItem("auth_remember_me") !== "false";
+      const sessionMarker = sessionStorage.getItem("auth_session_active");
+      if (session && !remember && !sessionMarker) {
+        supabase.auth.signOut();
+        setSession(null);
+        setLoading(false);
+        return;
+      }
+      sessionStorage.setItem("auth_session_active", "1");
       setSession(session);
       setLoading(false);
     });
