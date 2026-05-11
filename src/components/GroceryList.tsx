@@ -278,6 +278,73 @@ const GroceryList = () => {
       : selectedStore.name
     : undefined;
 
+  // Group unchecked items by store for the "All stores" view
+  const itemsByStore = uncheckedItems.reduce<Record<string, ShoppingItem[]>>((acc, item) => {
+    const key = item.store_id ?? "__unassigned__";
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(item);
+    return acc;
+  }, {});
+  const storeGroups = Object.entries(itemsByStore).sort(([a], [b]) => {
+    if (a === selectedStoreId) return -1;
+    if (b === selectedStoreId) return 1;
+    return 0;
+  });
+
+  const storeLabel = (storeId: string) => {
+    if (storeId === "__unassigned__") return "No store assigned";
+    const s = stores?.find((x) => x.id === storeId);
+    if (!s) return "Unknown store";
+    return s.suburb ? `${s.name} — ${s.suburb}` : s.name;
+  };
+
+  const renderItemRow = (item: ShoppingItem) => {
+    const otherStores = (stores ?? []).filter((s) => s.id !== item.store_id);
+    return (
+      <div
+        key={item.id}
+        className="group flex items-center gap-3 rounded-lg bg-card px-3 py-2.5 shadow-sm transition-colors hover:bg-secondary"
+      >
+        <button
+          onClick={() => toggleItem(item.id)}
+          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
+        />
+        <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              className="text-muted-foreground/40 transition-colors hover:text-foreground"
+              aria-label="Item actions"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {otherStores.length > 0 && (
+              <>
+                <DropdownMenuLabel className="flex items-center gap-2 text-xs">
+                  <ArrowRightLeft className="h-3 w-3" /> Move to
+                </DropdownMenuLabel>
+                {otherStores.map((s) => (
+                  <DropdownMenuItem key={s.id} onClick={() => moveItem(item.id, s.id)}>
+                    {s.suburb ? `${s.name} — ${s.suburb}` : s.name}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem
+              onClick={() => removeItem(item.id)}
+              className="text-destructive focus:text-destructive"
+            >
+              <Trash2 className="mr-2 h-4 w-4" /> Remove
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
+  };
+
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
