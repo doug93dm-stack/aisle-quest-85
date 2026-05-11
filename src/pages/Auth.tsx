@@ -3,6 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
@@ -13,6 +15,7 @@ const Auth = () => {
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(() => localStorage.getItem("auth_remember_me") !== "false");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { session } = useAuth();
@@ -25,6 +28,7 @@ const Auth = () => {
     e.preventDefault();
     setLoading(true);
     try {
+      localStorage.setItem("auth_remember_me", String(rememberMe));
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -90,6 +94,10 @@ const Auth = () => {
         <form onSubmit={handleEmailAuth} className="space-y-3">
           <Input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <Input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+          <div className="flex items-center gap-2">
+            <Checkbox id="remember-me" checked={rememberMe} onCheckedChange={(v) => setRememberMe(v === true)} />
+            <Label htmlFor="remember-me" className="text-sm text-muted-foreground cursor-pointer">Remember me</Label>
+          </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? "..." : isLogin ? "Sign In" : "Sign Up"}
           </Button>
