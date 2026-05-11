@@ -102,7 +102,7 @@ const GroceryList = () => {
         "postgres_changes",
         { event: "*", schema: "public", table: "shopping_items" },
         () => {
-          queryClient.invalidateQueries({ queryKey: ["shopping-items", familyId, selectedStoreId, user.id] });
+          queryClient.invalidateQueries({ queryKey: ["shopping-items"] });
         }
       )
       .subscribe();
