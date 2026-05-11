@@ -3,7 +3,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle, Users, HelpCircle } from "lucide-react";
+import { Plus, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle, Users, HelpCircle, MoreVertical, ArrowRightLeft } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import Tutorial, { useTutorial } from "@/components/Tutorial";
 import { useAuth } from "@/hooks/useAuth";
 import { useFamily } from "@/hooks/useFamily";
@@ -57,10 +65,11 @@ const GroceryList = () => {
   const [activeTab, setActiveTab] = useState("list");
   const storeSearchRef = useRef<HTMLDivElement>(null);
   const { open: tutorialOpen, setOpen: setTutorialOpen } = useTutorial();
+  const [showAllStores, setShowAllStores] = useState(false);
 
   // Fetch shopping items from DB scoped to family or personal
   const { data: items = [] } = useQuery({
-    queryKey: ["shopping-items", familyId, selectedStoreId, user?.id],
+    queryKey: ["shopping-items", familyId, selectedStoreId, user?.id, showAllStores],
     queryFn: async () => {
       if (!user) return [];
       let query = supabase
@@ -74,7 +83,7 @@ const GroceryList = () => {
         query = query.is("family_id", null).eq("added_by", user.id);
       }
 
-      if (selectedStoreId) {
+      if (selectedStoreId && !showAllStores) {
         query = query.eq("store_id", selectedStoreId);
       }
       const { data, error } = await query;
@@ -93,7 +102,7 @@ const GroceryList = () => {
         "postgres_changes",
         { event: "*", schema: "public", table: "shopping_items" },
         () => {
-          queryClient.invalidateQueries({ queryKey: ["shopping-items", familyId, selectedStoreId, user.id] });
+          queryClient.invalidateQueries({ queryKey: ["shopping-items"] });
         }
       )
       .subscribe();
@@ -211,6 +220,26 @@ const GroceryList = () => {
     await supabase.from("shopping_items").delete().in("id", checkedIds);
   };
 
+  const moveItem = async (id: string, newStoreId: string) => {
+    // Re-lookup aisle for the new store
+    const item = items.find((i) => i.id === id);
+    if (!item) return;
+    const { data: mapping } = await supabase
+      .from("aisle_map")
+      .select("aisle_number")
+      .eq("store_id", newStoreId)
+      .eq("item_name", item.name.toLowerCase().trim())
+      .maybeSingle();
+    const newAisle = mapping?.aisle_number ?? null;
+    const { error } = await supabase
+      .from("shopping_items")
+      .update({ store_id: newStoreId, aisle: newAisle })
+      .eq("id", id);
+    if (error) { toast.error("Couldn't move item"); return; }
+    const target = stores?.find((s) => s.id === newStoreId);
+    toast.success(`Moved to ${target?.name ?? "store"}`);
+  };
+
   const handleBulkImport = async (imported: { name: string; aisle: number | null }[]) => {
     if (!user) return;
     const rows = imported.map((item) => ({
@@ -248,6 +277,73 @@ const GroceryList = () => {
       ? `${selectedStore.name} - ${selectedStore.suburb}`
       : selectedStore.name
     : undefined;
+
+  // Group unchecked items by store for the "All stores" view
+  const itemsByStore = uncheckedItems.reduce<Record<string, ShoppingItem[]>>((acc, item) => {
+    const key = item.store_id ?? "__unassigned__";
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(item);
+    return acc;
+  }, {});
+  const storeGroups = Object.entries(itemsByStore).sort(([a], [b]) => {
+    if (a === selectedStoreId) return -1;
+    if (b === selectedStoreId) return 1;
+    return 0;
+  });
+
+  const storeLabel = (storeId: string) => {
+    if (storeId === "__unassigned__") return "No store assigned";
+    const s = stores?.find((x) => x.id === storeId);
+    if (!s) return "Unknown store";
+    return s.suburb ? `${s.name} — ${s.suburb}` : s.name;
+  };
+
+  const renderItemRow = (item: ShoppingItem) => {
+    const otherStores = (stores ?? []).filter((s) => s.id !== item.store_id);
+    return (
+      <div
+        key={item.id}
+        className="group flex items-center gap-3 rounded-lg bg-card px-3 py-2.5 shadow-sm transition-colors hover:bg-secondary"
+      >
+        <button
+          onClick={() => toggleItem(item.id)}
+          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
+        />
+        <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              className="text-muted-foreground/40 transition-colors hover:text-foreground"
+              aria-label="Item actions"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {otherStores.length > 0 && (
+              <>
+                <DropdownMenuLabel className="flex items-center gap-2 text-xs">
+                  <ArrowRightLeft className="h-3 w-3" /> Move to
+                </DropdownMenuLabel>
+                {otherStores.map((s) => (
+                  <DropdownMenuItem key={s.id} onClick={() => moveItem(item.id, s.id)}>
+                    {s.suburb ? `${s.name} — ${s.suburb}` : s.name}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem
+              onClick={() => removeItem(item.id)}
+              className="text-destructive focus:text-destructive"
+            >
+              <Trash2 className="mr-2 h-4 w-4" /> Remove
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
+  };
 
 
   return (
@@ -346,40 +442,82 @@ const GroceryList = () => {
               </div>
             ) : (
               <div className="space-y-4">
-                {selectedStoreName && (
-                  <p className="text-xs text-muted-foreground">
-                    Shopping at <span className="font-semibold text-foreground">{selectedStoreName}</span>
-                  </p>
-                )}
-                {sortedGroups.map(([aisle, groupItems]) => (
-                  <div key={aisle}>
-                    <div className="mb-2 flex items-center gap-2">
-                      <span className="inline-flex items-center rounded-md bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
-                        {aisle}
+                {/* Scope toggle: active store vs all stores */}
+                {selectedStoreId && (
+                  <div className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2">
+                    <div className="flex flex-col">
+                      <span className="text-xs text-muted-foreground">Showing</span>
+                      <span className="text-sm font-semibold text-foreground">
+                        {showAllStores ? "All stores" : selectedStoreName}
                       </span>
                     </div>
-                    <div className="space-y-1">
-                      {groupItems.map((item) => (
-                        <div
-                          key={item.id}
-                          className="group flex items-center gap-3 rounded-lg bg-card px-3 py-2.5 shadow-sm transition-colors hover:bg-secondary"
-                        >
-                          <button
-                            onClick={() => toggleItem(item.id)}
-                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
-                          />
-                          <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
-                          <button
-                            onClick={() => removeItem(item.id)}
-                            className="text-muted-foreground/0 transition-colors group-hover:text-destructive"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                    <button
+                      onClick={() => setShowAllStores((v) => !v)}
+                      className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary"
+                    >
+                      {showAllStores ? "Show this store" : "Show all stores"}
+                    </button>
                   </div>
-                ))}
+                )}
+
+                {showAllStores ? (
+                  // Group by store, then aisle
+                  storeGroups.map(([storeId, storeItems]) => {
+                    const groupedByAisle = storeItems.reduce<Record<string, ShoppingItem[]>>((acc, it) => {
+                      const k = it.aisle !== null ? `Aisle ${it.aisle}` : "Unknown Aisle";
+                      (acc[k] ||= []).push(it);
+                      return acc;
+                    }, {});
+                    const aisleEntries = Object.entries(groupedByAisle).sort(([a], [b]) => {
+                      const na = parseInt(a.replace(/\D/g, "")) || 999;
+                      const nb = parseInt(b.replace(/\D/g, "")) || 999;
+                      return na - nb;
+                    });
+                    return (
+                      <div key={storeId} className="rounded-xl border border-border bg-background/40 p-3">
+                        <div className="mb-3 flex items-center justify-between">
+                          <span className="text-sm font-semibold text-foreground">{storeLabel(storeId)}</span>
+                          <span className="text-xs text-muted-foreground">{storeItems.length} item{storeItems.length === 1 ? "" : "s"}</span>
+                        </div>
+                        <div className="space-y-3">
+                          {aisleEntries.map(([aisle, gItems]) => (
+                            <div key={aisle}>
+                              <div className="mb-1.5 flex items-center gap-2">
+                                <span className="inline-flex items-center rounded-md bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
+                                  {aisle}
+                                </span>
+                              </div>
+                              <div className="space-y-1">
+                                {gItems.map((item) => renderItemRow(item))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <>
+                    {selectedStoreName && (
+                      <p className="text-xs text-muted-foreground">
+                        Shopping at <span className="font-semibold text-foreground">{selectedStoreName}</span>
+                      </p>
+                    )}
+                    {sortedGroups.map(([aisle, groupItems]) => (
+                      <div key={aisle}>
+                        <div className="mb-2 flex items-center gap-2">
+                          <span className="inline-flex items-center rounded-md bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
+                            {aisle}
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          {groupItems.map((item) => renderItemRow(item))}
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                )}
+
 
                 {checkedItems.length > 0 && (
                   <div>
