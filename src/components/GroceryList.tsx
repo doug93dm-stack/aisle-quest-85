@@ -263,9 +263,14 @@ const GroceryList = () => {
             <h1 className="text-2xl font-bold text-foreground">What do you need?</h1>
             <p className="text-sm text-muted-foreground">Items are sorted by aisle for an efficient trip</p>
           </div>
-          <button onClick={signOut} className="mt-1 p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out">
-            <LogOut className="h-5 w-5" />
-          </button>
+          <div className="mt-1 flex items-center gap-1">
+            <button onClick={() => setTutorialOpen(true)} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="How it works">
+              <HelpCircle className="h-5 w-5" />
+            </button>
+            <button onClick={signOut} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out">
+              <LogOut className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* User Badges */}
