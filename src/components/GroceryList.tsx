@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle, Users } from "lucide-react";
+import { Plus, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle, Users, HelpCircle } from "lucide-react";
+import Tutorial, { useTutorial } from "@/components/Tutorial";
 import { useAuth } from "@/hooks/useAuth";
 import { useFamily } from "@/hooks/useFamily";
 import { toast } from "sonner";
@@ -55,6 +56,7 @@ const GroceryList = () => {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("list");
   const storeSearchRef = useRef<HTMLDivElement>(null);
+  const { open: tutorialOpen, setOpen: setTutorialOpen } = useTutorial();
 
   // Fetch shopping items from DB scoped to family or personal
   const { data: items = [] } = useQuery({
@@ -261,9 +263,14 @@ const GroceryList = () => {
             <h1 className="text-2xl font-bold text-foreground">What do you need?</h1>
             <p className="text-sm text-muted-foreground">Items are sorted by aisle for an efficient trip</p>
           </div>
-          <button onClick={signOut} className="mt-1 p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out">
-            <LogOut className="h-5 w-5" />
-          </button>
+          <div className="mt-1 flex items-center gap-1">
+            <button onClick={() => setTutorialOpen(true)} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="How it works">
+              <HelpCircle className="h-5 w-5" />
+            </button>
+            <button onClick={signOut} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out">
+              <LogOut className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* User Badges */}
@@ -447,6 +454,7 @@ const GroceryList = () => {
       </div>
 
       <InstallPrompt />
+      <Tutorial open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
     </div>
   );
 };
