@@ -220,6 +220,26 @@ const GroceryList = () => {
     await supabase.from("shopping_items").delete().in("id", checkedIds);
   };
 
+  const moveItem = async (id: string, newStoreId: string) => {
+    // Re-lookup aisle for the new store
+    const item = items.find((i) => i.id === id);
+    if (!item) return;
+    const { data: mapping } = await supabase
+      .from("aisle_map")
+      .select("aisle_number")
+      .eq("store_id", newStoreId)
+      .eq("item_name", item.name.toLowerCase().trim())
+      .maybeSingle();
+    const newAisle = mapping?.aisle_number ?? null;
+    const { error } = await supabase
+      .from("shopping_items")
+      .update({ store_id: newStoreId, aisle: newAisle })
+      .eq("id", id);
+    if (error) { toast.error("Couldn't move item"); return; }
+    const target = stores?.find((s) => s.id === newStoreId);
+    toast.success(`Moved to ${target?.name ?? "store"}`);
+  };
+
   const handleBulkImport = async (imported: { name: string; aisle: number | null }[]) => {
     if (!user) return;
     const rows = imported.map((item) => ({
