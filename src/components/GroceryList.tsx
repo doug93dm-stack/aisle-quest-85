@@ -575,16 +575,13 @@ const GroceryList = () => {
                 />
               </MapErrorBoundary>
             ) : (
-              <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
-                <Map className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-                <p className="text-sm font-medium text-foreground mb-1">Please select a store to view the map</p>
-                <p className="text-xs text-muted-foreground mb-4">Search for your store above to get started</p>
-                <Button variant="outline" size="sm" onClick={() => {
-                  setActiveTab("list");
-                  storeSearchRef.current?.scrollIntoView({ behavior: "smooth" });
-                }}>
-                  Select a Store
-                </Button>
+              <div ref={storeSearchRef} className="space-y-3">
+                <div className="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-4 text-center">
+                  <Map className="mx-auto mb-2 h-8 w-8 text-primary/60" />
+                  <p className="text-sm font-medium text-foreground mb-1">Pick a store to view the map</p>
+                  <p className="text-xs text-muted-foreground">We'll match your list to its aisles</p>
+                </div>
+                <StoreSearch selectedStoreId={selectedStoreId} onStoreSelect={handleStoreChange} />
               </div>
             )}
           </TabsContent>
