@@ -376,18 +376,25 @@ const GroceryList = () => {
           <UserBadges />
         </div>
 
-        <div ref={storeSearchRef}>
-          <StoreSearch selectedStoreId={selectedStoreId} onStoreSelect={handleStoreChange} />
-        </div>
+        {/* Show selected store badge on the list, if any */}
+        {selectedStoreId && selectedStoreName && (
+          <div className="mb-4 flex items-center justify-between rounded-lg bg-primary/10 px-3 py-2 text-sm">
+            <span className="font-medium text-foreground truncate">{selectedStoreName}</span>
+            <button
+              onClick={() => setSelectedStoreId("")}
+              className="ml-2 shrink-0 text-xs text-muted-foreground hover:text-foreground"
+            >
+              Change
+            </button>
+          </div>
+        )}
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={(v) => {
-          if (v === "map" && !selectedStoreId) {
-            toast("Please select a store first");
-            storeSearchRef.current?.scrollIntoView({ behavior: "smooth" });
-            return;
-          }
           setActiveTab(v);
+          if (v === "map" && !selectedStoreId) {
+            setTimeout(() => storeSearchRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+          }
         }} className="w-full">
           <TabsList className="mb-4 grid w-full grid-cols-3">
             <TabsTrigger value="list" className="flex items-center gap-2">
