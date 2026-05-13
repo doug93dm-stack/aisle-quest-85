@@ -420,11 +420,10 @@ const GroceryList = () => {
               <Input
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder={selectedStoreId ? "Add an item..." : "Select a store first..."}
+                placeholder="Add an item..."
                 className="flex-1 bg-card"
-                disabled={!selectedStoreId}
               />
-              <Button type="submit" size="icon" className="shrink-0" disabled={!selectedStoreId}>
+              <Button type="submit" size="icon" className="shrink-0">
                 <Plus className="h-4 w-4" />
               </Button>
               {selectedStoreId && (
@@ -442,12 +441,8 @@ const GroceryList = () => {
             {items.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
                 <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-                <p className="text-sm text-muted-foreground">
-                  {selectedStoreId ? "Your list is empty" : "Pick a store to get started"}
-                </p>
-                {selectedStoreId && (
-                  <p className="text-xs text-muted-foreground/60">Try adding "milk", "bread", or "bananas"</p>
-                )}
+                <p className="text-sm text-muted-foreground">Your list is empty</p>
+                <p className="text-xs text-muted-foreground/60">Try adding "milk", "bread", or "bananas" — pick a store later when you're ready to shop</p>
               </div>
             ) : (
               <div className="space-y-4">
