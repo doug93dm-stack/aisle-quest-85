@@ -178,7 +178,6 @@ const GroceryList = () => {
   const addItem = async () => {
     const name = inputValue.trim();
     if (!name) return;
-    if (!selectedStoreId) { toast.error("Please select a store first"); return; }
     if (!user) return;
 
     if (items.some((i) => i.name.toLowerCase() === name.toLowerCase() && !i.checked)) {
@@ -186,7 +185,10 @@ const GroceryList = () => {
       return;
     }
 
-    let aisle = lookupAisle(name);
+    let aisle: number | null = null;
+    if (selectedStoreId) {
+      aisle = lookupAisle(name);
+    }
     if (aisle === null) {
       const suggested = await lookupGlobalAisle(name);
       if (suggested !== null) aisle = suggested;
@@ -194,7 +196,7 @@ const GroceryList = () => {
 
     const { error } = await supabase.from("shopping_items").insert({
       family_id: familyId || null,
-      store_id: selectedStoreId,
+      store_id: selectedStoreId || null,
       name,
       aisle,
       checked: false,
