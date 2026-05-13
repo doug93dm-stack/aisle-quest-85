@@ -178,7 +178,6 @@ const GroceryList = () => {
   const addItem = async () => {
     const name = inputValue.trim();
     if (!name) return;
-    if (!selectedStoreId) { toast.error("Please select a store first"); return; }
     if (!user) return;
 
     if (items.some((i) => i.name.toLowerCase() === name.toLowerCase() && !i.checked)) {
@@ -186,7 +185,10 @@ const GroceryList = () => {
       return;
     }
 
-    let aisle = lookupAisle(name);
+    let aisle: number | null = null;
+    if (selectedStoreId) {
+      aisle = lookupAisle(name);
+    }
     if (aisle === null) {
       const suggested = await lookupGlobalAisle(name);
       if (suggested !== null) aisle = suggested;
@@ -194,7 +196,7 @@ const GroceryList = () => {
 
     const { error } = await supabase.from("shopping_items").insert({
       family_id: familyId || null,
-      store_id: selectedStoreId,
+      store_id: selectedStoreId || null,
       name,
       aisle,
       checked: false,
@@ -374,18 +376,25 @@ const GroceryList = () => {
           <UserBadges />
         </div>
 
-        <div ref={storeSearchRef}>
-          <StoreSearch selectedStoreId={selectedStoreId} onStoreSelect={handleStoreChange} />
-        </div>
+        {/* Show selected store badge on the list, if any */}
+        {selectedStoreId && selectedStoreName && (
+          <div className="mb-4 flex items-center justify-between rounded-lg bg-primary/10 px-3 py-2 text-sm">
+            <span className="font-medium text-foreground truncate">{selectedStoreName}</span>
+            <button
+              onClick={() => setSelectedStoreId("")}
+              className="ml-2 shrink-0 text-xs text-muted-foreground hover:text-foreground"
+            >
+              Change
+            </button>
+          </div>
+        )}
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={(v) => {
-          if (v === "map" && !selectedStoreId) {
-            toast("Please select a store first");
-            storeSearchRef.current?.scrollIntoView({ behavior: "smooth" });
-            return;
-          }
           setActiveTab(v);
+          if (v === "map" && !selectedStoreId) {
+            setTimeout(() => storeSearchRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
+          }
         }} className="w-full">
           <TabsList className="mb-4 grid w-full grid-cols-3">
             <TabsTrigger value="list" className="flex items-center gap-2">
@@ -411,11 +420,10 @@ const GroceryList = () => {
               <Input
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder={selectedStoreId ? "Add an item..." : "Select a store first..."}
+                placeholder="Add an item..."
                 className="flex-1 bg-card"
-                disabled={!selectedStoreId}
               />
-              <Button type="submit" size="icon" className="shrink-0" disabled={!selectedStoreId}>
+              <Button type="submit" size="icon" className="shrink-0">
                 <Plus className="h-4 w-4" />
               </Button>
               {selectedStoreId && (
@@ -433,12 +441,8 @@ const GroceryList = () => {
             {items.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
                 <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-                <p className="text-sm text-muted-foreground">
-                  {selectedStoreId ? "Your list is empty" : "Pick a store to get started"}
-                </p>
-                {selectedStoreId && (
-                  <p className="text-xs text-muted-foreground/60">Try adding "milk", "bread", or "bananas"</p>
-                )}
+                <p className="text-sm text-muted-foreground">Your list is empty</p>
+                <p className="text-xs text-muted-foreground/60">Try adding "milk", "bread", or "bananas" — pick a store later when you're ready to shop</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -571,16 +575,13 @@ const GroceryList = () => {
                 />
               </MapErrorBoundary>
             ) : (
-              <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
-                <Map className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-                <p className="text-sm font-medium text-foreground mb-1">Please select a store to view the map</p>
-                <p className="text-xs text-muted-foreground mb-4">Search for your store above to get started</p>
-                <Button variant="outline" size="sm" onClick={() => {
-                  setActiveTab("list");
-                  storeSearchRef.current?.scrollIntoView({ behavior: "smooth" });
-                }}>
-                  Select a Store
-                </Button>
+              <div ref={storeSearchRef} className="space-y-3">
+                <div className="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-4 text-center">
+                  <Map className="mx-auto mb-2 h-8 w-8 text-primary/60" />
+                  <p className="text-sm font-medium text-foreground mb-1">Pick a store to view the map</p>
+                  <p className="text-xs text-muted-foreground">We'll match your list to its aisles</p>
+                </div>
+                <StoreSearch selectedStoreId={selectedStoreId} onStoreSelect={handleStoreChange} />
               </div>
             )}
           </TabsContent>
