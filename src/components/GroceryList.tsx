@@ -310,6 +310,7 @@ const GroceryList = () => {
         <button
           onClick={() => toggleItem(item.id)}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
+          aria-label={`Mark ${item.name} as done`}
         />
         <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
         <DropdownMenu>
