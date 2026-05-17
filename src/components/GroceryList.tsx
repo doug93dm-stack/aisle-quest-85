@@ -385,6 +385,7 @@ const GroceryList = () => {
             <button
               onClick={() => setSelectedStoreId("")}
               className="ml-2 shrink-0 text-xs text-muted-foreground hover:text-foreground"
+              aria-label="Change store"
             >
               Change
             </button>
