@@ -830,8 +830,9 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                     }}
                     className="ml-0.5 rounded-full p-0.5 hover:bg-destructive/20 hover:text-destructive transition-colors"
                     title="Remove item"
+                    aria-label={`Remove ${item}`}
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3 w-3" aria-hidden="true" />
                   </button>
                 )}
               </span>
