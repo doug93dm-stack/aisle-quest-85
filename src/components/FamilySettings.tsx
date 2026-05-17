@@ -36,9 +36,10 @@ const FamilySettings = ({ onBack }: FamilySettingsProps) => {
 
   return (
     <div className="space-y-4">
-      <button onClick={onBack} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors">
-        <ArrowLeft className="h-4 w-4" /> Back to list
+      <button onClick={onBack} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors" aria-label="Back to list">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to list
       </button>
+      <h2 className="sr-only">Family sharing settings</h2>
 
       <Card>
         <CardHeader>
