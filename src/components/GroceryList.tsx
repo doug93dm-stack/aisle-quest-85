@@ -415,6 +415,7 @@ const GroceryList = () => {
           </TabsList>
 
           <TabsContent value="list">
+            <h2 className="sr-only">Shopping list</h2>
             {/* Input */}
             <form
               onSubmit={(e) => { e.preventDefault(); addItem(); }}
@@ -425,9 +426,10 @@ const GroceryList = () => {
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder="Add an item..."
                 className="flex-1 bg-card"
+                aria-label="Add an item to your list"
               />
-              <Button type="submit" size="icon" className="shrink-0">
-                <Plus className="h-4 w-4" />
+              <Button type="submit" size="icon" className="shrink-0" aria-label="Add item">
+                <Plus className="h-4 w-4" aria-hidden="true" />
               </Button>
               <BulkImport
                 storeId={selectedStoreId}
