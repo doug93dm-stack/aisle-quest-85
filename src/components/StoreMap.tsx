@@ -869,8 +869,8 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 placeholder="Add item to this aisle..."
                 className="flex-1 text-sm"
               />
-              <Button type="submit" size="icon" className="shrink-0">
-                <Plus className="h-4 w-4" />
+              <Button type="submit" size="icon" className="shrink-0" aria-label="Add item to aisle">
+                <Plus className="h-4 w-4" aria-hidden="true" />
               </Button>
             </form>
           )}
