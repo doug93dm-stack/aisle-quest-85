@@ -352,21 +352,22 @@ const GroceryList = () => {
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="mx-auto max-w-md">
         {/* Header */}
+        <h1 className="sr-only">ShopMap — Your Smart Grocery List</h1>
         <div className="mb-6 flex items-start justify-between">
           <div className="text-center flex-1">
             <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5">
-              <ShoppingCart className="h-4 w-4 text-primary" />
+              <ShoppingCart className="h-4 w-4 text-primary" aria-hidden="true" />
               <span className="text-sm font-medium text-primary">ShopMap</span>
             </div>
-            <h1 className="text-2xl font-bold text-foreground">What do you need?</h1>
+            <p className="text-2xl font-bold text-foreground">What do you need?</p>
             <p className="text-sm text-muted-foreground">Items are sorted by aisle for an efficient trip</p>
           </div>
           <div className="mt-1 flex items-center gap-1">
-            <button onClick={() => setTutorialOpen(true)} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="How it works">
-              <HelpCircle className="h-5 w-5" />
+            <button onClick={() => setTutorialOpen(true)} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="How it works" aria-label="Open tutorial">
+              <HelpCircle className="h-5 w-5" aria-hidden="true" />
             </button>
-            <button onClick={signOut} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out">
-              <LogOut className="h-5 w-5" />
+            <button onClick={signOut} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out" aria-label="Sign out">
+              <LogOut className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         </div>
