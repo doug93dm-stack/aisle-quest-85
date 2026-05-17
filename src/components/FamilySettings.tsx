@@ -61,8 +61,8 @@ const FamilySettings = ({ onBack }: FamilySettingsProps) => {
                   <code className="flex-1 rounded bg-background px-3 py-2 text-lg font-mono font-bold tracking-widest text-foreground">
                     {family.invite_code}
                   </code>
-                  <Button variant="outline" size="icon" onClick={handleCopyCode}>
-                    <Copy className="h-4 w-4" />
+                  <Button variant="outline" size="icon" onClick={handleCopyCode} aria-label="Copy invite code">
+                    <Copy className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground mt-2">
