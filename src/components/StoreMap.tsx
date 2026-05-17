@@ -497,8 +497,8 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
           </p>
           <Popover>
             <PopoverTrigger asChild>
-              <button className="rounded-full p-1 text-muted-foreground/60 hover:text-muted-foreground transition-colors shrink-0" title="How to map">
-                <HelpCircle className="h-4 w-4" />
+              <button className="rounded-full p-1 text-muted-foreground/60 hover:text-muted-foreground transition-colors shrink-0" title="How to map" aria-label="How to map a store">
+                <HelpCircle className="h-4 w-4" aria-hidden="true" />
               </button>
             </PopoverTrigger>
             <PopoverContent side="bottom" align="end" className="max-w-[280px] p-3 text-xs space-y-2">
