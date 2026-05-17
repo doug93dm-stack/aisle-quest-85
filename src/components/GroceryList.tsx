@@ -310,6 +310,7 @@ const GroceryList = () => {
         <button
           onClick={() => toggleItem(item.id)}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
+          aria-label={`Mark ${item.name} as done`}
         />
         <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
         <DropdownMenu>
@@ -352,21 +353,22 @@ const GroceryList = () => {
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="mx-auto max-w-md">
         {/* Header */}
+        <h1 className="sr-only">ShopMap — Your Smart Grocery List</h1>
         <div className="mb-6 flex items-start justify-between">
           <div className="text-center flex-1">
             <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5">
-              <ShoppingCart className="h-4 w-4 text-primary" />
+              <ShoppingCart className="h-4 w-4 text-primary" aria-hidden="true" />
               <span className="text-sm font-medium text-primary">ShopMap</span>
             </div>
-            <h1 className="text-2xl font-bold text-foreground">What do you need?</h1>
+            <p className="text-2xl font-bold text-foreground">What do you need?</p>
             <p className="text-sm text-muted-foreground">Items are sorted by aisle for an efficient trip</p>
           </div>
           <div className="mt-1 flex items-center gap-1">
-            <button onClick={() => setTutorialOpen(true)} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="How it works">
-              <HelpCircle className="h-5 w-5" />
+            <button onClick={() => setTutorialOpen(true)} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="How it works" aria-label="Open tutorial">
+              <HelpCircle className="h-5 w-5" aria-hidden="true" />
             </button>
-            <button onClick={signOut} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out">
-              <LogOut className="h-5 w-5" />
+            <button onClick={signOut} className="p-2 text-muted-foreground hover:text-foreground transition-colors" title="Sign out" aria-label="Sign out">
+              <LogOut className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -383,6 +385,7 @@ const GroceryList = () => {
             <button
               onClick={() => setSelectedStoreId("")}
               className="ml-2 shrink-0 text-xs text-muted-foreground hover:text-foreground"
+              aria-label="Change store"
             >
               Change
             </button>
@@ -412,6 +415,7 @@ const GroceryList = () => {
           </TabsList>
 
           <TabsContent value="list">
+            <h2 className="sr-only">Shopping list</h2>
             {/* Input */}
             <form
               onSubmit={(e) => { e.preventDefault(); addItem(); }}
@@ -422,9 +426,10 @@ const GroceryList = () => {
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder="Add an item..."
                 className="flex-1 bg-card"
+                aria-label="Add an item to your list"
               />
-              <Button type="submit" size="icon" className="shrink-0">
-                <Plus className="h-4 w-4" />
+              <Button type="submit" size="icon" className="shrink-0" aria-label="Add item">
+                <Plus className="h-4 w-4" aria-hidden="true" />
               </Button>
               <BulkImport
                 storeId={selectedStoreId}
@@ -540,8 +545,9 @@ const GroceryList = () => {
                           <button
                             onClick={() => toggleItem(item.id)}
                             className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary"
+                            aria-label={`Uncheck ${item.name}`}
                           >
-                            <Check className="h-3 w-3 text-primary-foreground" />
+                            <Check className="h-3 w-3 text-primary-foreground" aria-hidden="true" />
                           </button>
                           <span className="flex-1 text-sm text-muted-foreground line-through capitalize">
                             {item.name}
@@ -556,6 +562,7 @@ const GroceryList = () => {
           </TabsContent>
 
           <TabsContent value="map">
+            <h2 className="sr-only">Store map</h2>
             {selectedStoreId ? (
               <MapErrorBoundary onReset={() => queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] })}>
                 <StoreMap
@@ -575,7 +582,7 @@ const GroceryList = () => {
             ) : (
               <div ref={storeSearchRef} className="space-y-3">
                 <div className="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-4 text-center">
-                  <Map className="mx-auto mb-2 h-8 w-8 text-primary/60" />
+                  <Map className="mx-auto mb-2 h-8 w-8 text-primary/60" aria-hidden="true" />
                   <p className="text-sm font-medium text-foreground mb-1">Pick a store to view the map</p>
                   <p className="text-xs text-muted-foreground">We'll match your list to its aisles</p>
                 </div>
@@ -585,6 +592,7 @@ const GroceryList = () => {
           </TabsContent>
 
           <TabsContent value="family">
+            <h2 className="sr-only">Family sharing</h2>
             <FamilySettings onBack={() => setActiveTab("list")} />
           </TabsContent>
         </Tabs>

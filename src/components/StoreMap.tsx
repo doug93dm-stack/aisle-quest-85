@@ -497,8 +497,8 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
           </p>
           <Popover>
             <PopoverTrigger asChild>
-              <button className="rounded-full p-1 text-muted-foreground/60 hover:text-muted-foreground transition-colors shrink-0" title="How to map">
-                <HelpCircle className="h-4 w-4" />
+              <button className="rounded-full p-1 text-muted-foreground/60 hover:text-muted-foreground transition-colors shrink-0" title="How to map" aria-label="How to map a store">
+                <HelpCircle className="h-4 w-4" aria-hidden="true" />
               </button>
             </PopoverTrigger>
             <PopoverContent side="bottom" align="end" className="max-w-[280px] p-3 text-xs space-y-2">
@@ -732,8 +732,9 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                   }}
                   className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/80"
                   title="Remove aisle"
+                  aria-label={`Remove aisle ${aisle.number}`}
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-3 w-3" aria-hidden="true" />
                 </button>
               )}
 
@@ -829,8 +830,9 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                     }}
                     className="ml-0.5 rounded-full p-0.5 hover:bg-destructive/20 hover:text-destructive transition-colors"
                     title="Remove item"
+                    aria-label={`Remove ${item}`}
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3 w-3" aria-hidden="true" />
                   </button>
                 )}
               </span>
@@ -867,8 +869,8 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 placeholder="Add item to this aisle..."
                 className="flex-1 text-sm"
               />
-              <Button type="submit" size="icon" className="shrink-0">
-                <Plus className="h-4 w-4" />
+              <Button type="submit" size="icon" className="shrink-0" aria-label="Add item to aisle">
+                <Plus className="h-4 w-4" aria-hidden="true" />
               </Button>
             </form>
           )}
