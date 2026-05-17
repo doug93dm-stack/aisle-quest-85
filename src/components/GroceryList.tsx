@@ -561,6 +561,7 @@ const GroceryList = () => {
           </TabsContent>
 
           <TabsContent value="map">
+            <h2 className="sr-only">Store map</h2>
             {selectedStoreId ? (
               <MapErrorBoundary onReset={() => queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] })}>
                 <StoreMap
@@ -580,7 +581,7 @@ const GroceryList = () => {
             ) : (
               <div ref={storeSearchRef} className="space-y-3">
                 <div className="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-4 text-center">
-                  <Map className="mx-auto mb-2 h-8 w-8 text-primary/60" />
+                  <Map className="mx-auto mb-2 h-8 w-8 text-primary/60" aria-hidden="true" />
                   <p className="text-sm font-medium text-foreground mb-1">Pick a store to view the map</p>
                   <p className="text-xs text-muted-foreground">We'll match your list to its aisles</p>
                 </div>
@@ -590,6 +591,7 @@ const GroceryList = () => {
           </TabsContent>
 
           <TabsContent value="family">
+            <h2 className="sr-only">Family sharing</h2>
             <FamilySettings onBack={() => setActiveTab("list")} />
           </TabsContent>
         </Tabs>
