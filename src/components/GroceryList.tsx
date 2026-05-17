@@ -545,8 +545,9 @@ const GroceryList = () => {
                           <button
                             onClick={() => toggleItem(item.id)}
                             className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary"
+                            aria-label={`Uncheck ${item.name}`}
                           >
-                            <Check className="h-3 w-3 text-primary-foreground" />
+                            <Check className="h-3 w-3 text-primary-foreground" aria-hidden="true" />
                           </button>
                           <span className="flex-1 text-sm text-muted-foreground line-through capitalize">
                             {item.name}
