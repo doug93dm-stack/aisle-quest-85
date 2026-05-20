@@ -446,7 +446,14 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
             <p className="text-sm text-muted-foreground">Loading universal template…</p>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">No aisle data for {storeName} yet</p>
+          <>
+            <p className="text-sm text-muted-foreground mb-4">No aisle data for {storeName} yet</p>
+            {isOwner && (
+              <Button onClick={createUniversalTemplate} className="gap-1.5">
+                <Unlock className="h-4 w-4" /> Start Mapping This Store
+              </Button>
+            )}
+          </>
         )}
       </div>
     );
