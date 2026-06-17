@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle, Users, HelpCircle, MoreVertical, ArrowRightLeft } from "lucide-react";
+import { Plus, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle, Users, HelpCircle, MoreVertical, ArrowRightLeft, MapPin } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,6 +12,14 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import Tutorial, { useTutorial } from "@/components/Tutorial";
 import { useAuth } from "@/hooks/useAuth";
 import { useFamily } from "@/hooks/useFamily";
@@ -66,6 +74,7 @@ const GroceryList = () => {
   const storeSearchRef = useRef<HTMLDivElement>(null);
   const { open: tutorialOpen, setOpen: setTutorialOpen } = useTutorial();
   const [showAllStores, setShowAllStores] = useState(false);
+  const [unmappedItem, setUnmappedItem] = useState<{ id: string; name: string; storeId: string } | null>(null);
 
   // Fetch shopping items from DB scoped to family or personal
   const { data: items = [] } = useQuery({
@@ -194,16 +203,39 @@ const GroceryList = () => {
       if (suggested !== null) aisle = suggested;
     }
 
-    const { error } = await supabase.from("shopping_items").insert({
+    const { data: inserted, error } = await supabase.from("shopping_items").insert({
       family_id: familyId || null,
       store_id: selectedStoreId || null,
       name,
       aisle,
       checked: false,
       added_by: user.id,
-    });
+    }).select("id").single();
     if (error) { toast.error("Failed to add item"); return; }
     setInputValue("");
+    if (aisle === null && selectedStoreId && inserted) {
+      setUnmappedItem({ id: inserted.id, name, storeId: selectedStoreId });
+    }
+  };
+
+  const assignAisleToUnmapped = async (aisleNumber: number) => {
+    if (!unmappedItem) return;
+    const normalized = unmappedItem.name.toLowerCase().trim();
+    const { error: mapErr } = await supabase
+      .from("aisle_map")
+      .insert({ store_id: unmappedItem.storeId, item_name: normalized, aisle_number: aisleNumber });
+    if (mapErr) {
+      // ignore duplicate conflicts but still update item
+      console.warn("aisle_map insert", mapErr);
+    }
+    await supabase
+      .from("shopping_items")
+      .update({ aisle: aisleNumber })
+      .eq("id", unmappedItem.id);
+    await queryClient.invalidateQueries({ queryKey: ["aisle-map", unmappedItem.storeId] });
+    await queryClient.invalidateQueries({ queryKey: ["shopping-items"] });
+    toast.success(`Mapped "${unmappedItem.name}" to aisle ${aisleNumber}`);
+    setUnmappedItem(null);
   };
 
   const toggleItem = async (id: string) => {
@@ -597,6 +629,40 @@ const GroceryList = () => {
           </TabsContent>
         </Tabs>
       </div>
+
+      <Dialog open={!!unmappedItem} onOpenChange={(o) => { if (!o) setUnmappedItem(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MapPin className="h-5 w-5 text-primary" aria-hidden="true" />
+              Not in an aisle yet
+            </DialogTitle>
+            <DialogDescription>
+              "{unmappedItem?.name}" isn't mapped at {selectedStoreName ?? "this store"}. Want to tell us which aisle it's in? It'll help everyone shopping here.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="my-2">
+            <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">Pick an aisle</p>
+            <div className="grid grid-cols-5 gap-2">
+              {Array.from(new Set((aisleMap ?? []).map((a) => a.aisle_number))).sort((a, b) => a - b).map((n) => (
+                <button
+                  key={n}
+                  onClick={() => assignAisleToUnmapped(n)}
+                  className="rounded-md border border-border bg-card px-2 py-2 text-sm font-semibold text-foreground hover:bg-primary hover:text-primary-foreground transition-colors"
+                  aria-label={`Assign to aisle ${n}`}
+                >
+                  {n === 0 ? "Prod" : n}
+                </button>
+              ))}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setUnmappedItem(null)}>
+              Skip
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <InstallPrompt />
       <Tutorial open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
