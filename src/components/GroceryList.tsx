@@ -203,16 +203,39 @@ const GroceryList = () => {
       if (suggested !== null) aisle = suggested;
     }
 
-    const { error } = await supabase.from("shopping_items").insert({
+    const { data: inserted, error } = await supabase.from("shopping_items").insert({
       family_id: familyId || null,
       store_id: selectedStoreId || null,
       name,
       aisle,
       checked: false,
       added_by: user.id,
-    });
+    }).select("id").single();
     if (error) { toast.error("Failed to add item"); return; }
     setInputValue("");
+    if (aisle === null && selectedStoreId && inserted) {
+      setUnmappedItem({ id: inserted.id, name, storeId: selectedStoreId });
+    }
+  };
+
+  const assignAisleToUnmapped = async (aisleNumber: number) => {
+    if (!unmappedItem) return;
+    const normalized = unmappedItem.name.toLowerCase().trim();
+    const { error: mapErr } = await supabase
+      .from("aisle_map")
+      .insert({ store_id: unmappedItem.storeId, item_name: normalized, aisle_number: aisleNumber });
+    if (mapErr) {
+      // ignore duplicate conflicts but still update item
+      console.warn("aisle_map insert", mapErr);
+    }
+    await supabase
+      .from("shopping_items")
+      .update({ aisle: aisleNumber })
+      .eq("id", unmappedItem.id);
+    await queryClient.invalidateQueries({ queryKey: ["aisle-map", unmappedItem.storeId] });
+    await queryClient.invalidateQueries({ queryKey: ["shopping-items"] });
+    toast.success(`Mapped "${unmappedItem.name}" to aisle ${aisleNumber}`);
+    setUnmappedItem(null);
   };
 
   const toggleItem = async (id: string) => {
