@@ -74,6 +74,7 @@ const GroceryList = () => {
   const storeSearchRef = useRef<HTMLDivElement>(null);
   const { open: tutorialOpen, setOpen: setTutorialOpen } = useTutorial();
   const [showAllStores, setShowAllStores] = useState(false);
+  const [unmappedItem, setUnmappedItem] = useState<{ id: string; name: string; storeId: string } | null>(null);
 
   // Fetch shopping items from DB scoped to family or personal
   const { data: items = [] } = useQuery({
