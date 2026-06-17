@@ -630,6 +630,40 @@ const GroceryList = () => {
         </Tabs>
       </div>
 
+      <Dialog open={!!unmappedItem} onOpenChange={(o) => { if (!o) setUnmappedItem(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MapPin className="h-5 w-5 text-primary" aria-hidden="true" />
+              Not in an aisle yet
+            </DialogTitle>
+            <DialogDescription>
+              "{unmappedItem?.name}" isn't mapped at {selectedStoreName ?? "this store"}. Want to tell us which aisle it's in? It'll help everyone shopping here.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="my-2">
+            <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">Pick an aisle</p>
+            <div className="grid grid-cols-5 gap-2">
+              {Array.from(new Set((aisleMap ?? []).map((a) => a.aisle_number))).sort((a, b) => a - b).map((n) => (
+                <button
+                  key={n}
+                  onClick={() => assignAisleToUnmapped(n)}
+                  className="rounded-md border border-border bg-card px-2 py-2 text-sm font-semibold text-foreground hover:bg-primary hover:text-primary-foreground transition-colors"
+                  aria-label={`Assign to aisle ${n}`}
+                >
+                  {n === 0 ? "Prod" : n}
+                </button>
+              ))}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setUnmappedItem(null)}>
+              Skip
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <InstallPrompt />
       <Tutorial open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
     </div>
