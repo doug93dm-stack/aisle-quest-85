@@ -501,6 +501,24 @@ const GroceryList = () => {
   };
 
 
+  const renderStoreMap = (owner: boolean) => (
+    <MapErrorBoundary onReset={() => queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] })}>
+      <StoreMap
+        storeId={selectedStoreId}
+        storeName={selectedStoreName ?? ""}
+        isOwner={owner}
+        activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))}
+        aisleItemCounts={items.reduce<Record<number, { total: number; remaining: number }>>((acc, item) => {
+          if (item.aisle === null) return acc;
+          if (!acc[item.aisle]) acc[item.aisle] = { total: 0, remaining: 0 };
+          acc[item.aisle].total++;
+          if (!item.checked) acc[item.aisle].remaining++;
+          return acc;
+        }, {})}
+      />
+    </MapErrorBoundary>
+  );
+
   return (
     <div className="min-h-screen bg-background px-4 py-8">
       <div className="mx-auto max-w-md">
@@ -559,6 +577,7 @@ const GroceryList = () => {
           <ShopMode
             items={sortedItems}
             storeName={selectedStoreName}
+            map={selectedStoreId ? renderStoreMap(false) : null}
             onToggle={toggleItem}
             onClearChecked={clearChecked}
             onExit={() => setShopMode(false)}
@@ -788,23 +807,7 @@ const GroceryList = () => {
           <TabsContent value="map">
             <h2 className="sr-only">Store map</h2>
             {selectedStoreId ? (
-              <>
-                <MapErrorBoundary onReset={() => queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] })}>
-                  <StoreMap
-                    storeId={selectedStoreId}
-                    storeName={selectedStoreName ?? ""}
-                    isOwner={!!user}
-                  activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))}
-                  aisleItemCounts={items.reduce<Record<number, { total: number; remaining: number }>>((acc, item) => {
-                    if (item.aisle === null) return acc;
-                    if (!acc[item.aisle]) acc[item.aisle] = { total: 0, remaining: 0 };
-                    acc[item.aisle].total++;
-                    if (!item.checked) acc[item.aisle].remaining++;
-                    return acc;
-                  }, {})}
-                />
-              </MapErrorBoundary>
-              </>
+              <>{renderStoreMap(!!user)}</>
             ) : (
               <div ref={storeSearchRef} className="space-y-3">
                 <div className="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-4 text-center">

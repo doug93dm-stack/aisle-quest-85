@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, Flag, MoonStar, ShoppingCart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 interface ShopModeProps {
   items: ShopItem[];
   storeName?: string;
+  map?: ReactNode;
   onToggle: (id: string) => void;
   onClearChecked: () => void;
   onExit: () => void;
@@ -81,6 +82,7 @@ function ShopItemRow({
 export default function ShopMode({
   items,
   storeName,
+  map,
   onToggle,
   onClearChecked,
   onExit,
@@ -89,6 +91,7 @@ export default function ShopMode({
   // where the Wake Lock API is unavailable.
   const { held: wakeLockHeld } = useWakeLock(true);
   const [pickedOpen, setPickedOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(true);
   const [finishOpen, setFinishOpen] = useState(false);
 
   const { picked, total, percent } = getShopProgress(items);
@@ -196,6 +199,36 @@ export default function ShopMode({
             </div>
           </div>
         ) : null}
+
+        {/* Store map, expanded by default */}
+        {map ? (
+          <Collapsible
+            open={mapOpen}
+            onOpenChange={setMapOpen}
+            className="mb-4"
+          >
+            <CollapsibleTrigger className="flex w-full items-center justify-between rounded-lg bg-card px-3 py-3 text-left shadow-sm transition-colors hover:bg-secondary">
+              <span className="text-sm font-medium text-foreground">
+                Store map
+              </span>
+              <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                {mapOpen ? "Hide map" : "Show map"}
+                <ChevronDown
+                  className={cn(
+                    "h-5 w-5 transition-transform",
+                    mapOpen && "rotate-180"
+                  )}
+                  aria-hidden="true"
+                />
+              </span>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="mt-1">{map}</CollapsibleContent>
+          </Collapsible>
+        ) : (
+          <p className="mb-4 text-sm text-muted-foreground">
+            Pick a store to see its map
+          </p>
+        )}
 
         {/* Remaining items, grouped by aisle */}
         <div data-testid="remaining-items" className="space-y-4">

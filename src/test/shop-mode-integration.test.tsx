@@ -245,4 +245,38 @@ describe("shop mode integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to list" }));
     expect(await screen.findByText("Your list is empty")).toBeInTheDocument();
   });
+
+  it("with a store selected, entering shop mode shows the store map section (read-only)", async () => {
+    db.items = [item("1", "milk", 1, false), item("2", "bread", 2, false)];
+    db.stores = [{ id: "store-1", name: "Woolworths", suburb: "Rowville" }];
+    renderList();
+    expect(await screen.findByText("milk")).toBeInTheDocument();
+
+    // Pick a store via the Map tab (the StoreSearch mock selects store-1).
+    // jsdom has no scrollIntoView, and the tab handler calls it on a
+    // timeout when no store is selected yet — stub it so the call is a
+    // no-op instead of a jsdom "not implemented" error. Radix Tabs
+    // activates on mousedown, not click, so use mouseDown here.
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Map" }));
+    fireEvent.click(await screen.findByTestId("pick-store"));
+    expect(await screen.findByTestId("store-map")).toBeInTheDocument();
+
+    // Back to the list and into shop mode: the map comes along, in its
+    // read-only form (isOwner false), expanded by default.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "List" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start shopping" }));
+    expect(await screen.findByText("Shop mode")).toBeInTheDocument();
+    const map = screen.getByTestId("store-map");
+    expect(map).toBeVisible();
+    expect(map).toHaveAttribute("data-is-owner", "false");
+    expect(
+      screen.getByRole("button", { name: /Hide map/ })
+    ).toBeInTheDocument();
+
+    // Collapsing hides the map; the rest of shop mode is unaffected.
+    fireEvent.click(screen.getByRole("button", { name: /Hide map/ }));
+    expect(screen.queryByTestId("store-map")).toBeNull();
+    expect(screen.getByText("0 of 2 picked")).toBeInTheDocument();
+  });
 });
