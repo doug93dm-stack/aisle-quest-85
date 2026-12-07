@@ -624,17 +624,17 @@ const GroceryList = () => {
               </div>
             )}
 
-            {/* Shop mode entry */}
-            {items.length > 0 && (
-              <Button
-                size="lg"
-                className="mb-4 w-full text-base"
-                onClick={() => setShopMode(true)}
-              >
-                <Play className="mr-2 h-5 w-5" aria-hidden="true" />
-                Start shopping
-              </Button>
-            )}
+            {/* Shop mode entry — always visible, even with an empty list;
+                ShopMode shows a friendly empty state when there is
+                nothing to shop yet. */}
+            <Button
+              size="lg"
+              className="mb-4 w-full text-base"
+              onClick={() => setShopMode(true)}
+            >
+              <Play className="mr-2 h-5 w-5" aria-hidden="true" />
+              Start shopping
+            </Button>
 
             {/* List */}
             {itemsError ? (

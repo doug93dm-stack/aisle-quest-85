@@ -232,12 +232,17 @@ describe("shop mode integration", () => {
     expect(screen.getByRole("tab", { name: "List" })).toBeInTheDocument();
   });
 
-  it("hides Start shopping when the list is empty", async () => {
+  it("shows Start shopping even when the list is empty, and it opens the shop-mode empty state", async () => {
     db.items = [];
     renderList();
     expect(await screen.findByText("Your list is empty")).toBeInTheDocument();
+    // The entry button is always visible so the feature is discoverable;
+    // ShopMode itself explains that items are needed first.
+    fireEvent.click(screen.getByRole("button", { name: "Start shopping" }));
     expect(
-      screen.queryByRole("button", { name: "Start shopping" })
-    ).not.toBeInTheDocument();
+      await screen.findByText("Add some items first, then come back to shop mode when you're ready.")
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to list" }));
+    expect(await screen.findByText("Your list is empty")).toBeInTheDocument();
   });
 });
