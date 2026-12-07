@@ -170,7 +170,33 @@ const GroceryList = () => {
     templateRows.push({ store_id: storeId, aisle_number: 0, item_name: "(produce zone)" });
     const { error } = await supabase.from("aisle_map").insert(templateRows);
     if (!error) {
+      // Seed matching positions too (same layout as StoreMap's
+      // createUniversalTemplate): produce zone at top, 10 aisles in a
+      // 2-column grid. Otherwise parent-seeded stores never get position
+      // rows, since the child's template only fires when aisle_map is empty.
+      const positionRows = [];
+      positionRows.push({ store_id: storeId, aisle_number: 0, x: 40, y: 40, w: 300, h: 50 });
+      const cols = 2;
+      const aisleW = 90;
+      const aisleH = 120;
+      const gapX = (380 - cols * aisleW) / (cols + 1); // 380 = StoreMap CANVAS_W
+      const startY = 110;
+      const gapY = 16;
+      for (let i = 0; i < 10; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        positionRows.push({
+          store_id: storeId,
+          aisle_number: i + 1,
+          x: gapX + col * (aisleW + gapX),
+          y: startY + row * (aisleH + gapY),
+          w: aisleW,
+          h: aisleH,
+        });
+      }
+      await supabase.from("aisle_positions").upsert(positionRows, { onConflict: "store_id,aisle_number" });
       await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
+      await queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
     }
   };
 
