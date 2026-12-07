@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Plus, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle, Users, HelpCircle, MoreVertical, ArrowRightLeft, MapPin } from "lucide-react";
+import { Plus, Play, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle, Users, HelpCircle, MoreVertical, ArrowRightLeft, MapPin } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +37,7 @@ import { toast } from "sonner";
 import StoreSearch from "@/components/StoreSearch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import StoreMap from "@/components/StoreMap";
+import ShopMode from "@/components/ShopMode";
 import UserBadges from "@/components/UserBadges";
 import BulkImport from "@/components/BulkImport";
 import InstallPrompt from "@/components/InstallPrompt";
@@ -103,6 +104,7 @@ const GroceryList = () => {
   const [unmappedItem, setUnmappedItem] = useState<{ id: string; name: string; storeId: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [shopMode, setShopMode] = useState(false);
 
   // Shared key for the items query, so optimistic updates touch the
   // exact cache entry the list renders from.
@@ -552,7 +554,16 @@ const GroceryList = () => {
           </div>
         )}
 
-        {/* Tabs */}
+        {/* Shop mode replaces the tab area; the header and store badge stay. */}
+        {shopMode ? (
+          <ShopMode
+            items={sortedItems}
+            storeName={selectedStoreName}
+            onToggle={toggleItem}
+            onClearChecked={clearChecked}
+            onExit={() => setShopMode(false)}
+          />
+        ) : (
         <Tabs value={activeTab} onValueChange={(v) => {
           setActiveTab(v);
           if (v === "map" && !selectedStoreId) {
@@ -611,6 +622,18 @@ const GroceryList = () => {
                   aria-label="Search items in your list"
                 />
               </div>
+            )}
+
+            {/* Shop mode entry */}
+            {items.length > 0 && (
+              <Button
+                size="lg"
+                className="mb-4 w-full text-base"
+                onClick={() => setShopMode(true)}
+              >
+                <Play className="mr-2 h-5 w-5" aria-hidden="true" />
+                Start shopping
+              </Button>
             )}
 
             {/* List */}
@@ -799,6 +822,7 @@ const GroceryList = () => {
             <FamilySettings onBack={() => setActiveTab("list")} />
           </TabsContent>
         </Tabs>
+        )}
       </div>
 
       <Dialog open={!!unmappedItem} onOpenChange={(o) => { if (!o) setUnmappedItem(null); }}>
