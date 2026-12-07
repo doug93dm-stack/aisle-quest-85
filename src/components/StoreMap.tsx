@@ -374,14 +374,6 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     toast.success("Floor plan layout saved!");
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
-    );
-  }
-
 
   const createUniversalTemplate = async () => {
     const templateItems: { aisle_number: number; item_name: string }[] = [];
@@ -434,6 +426,15 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     toast.success("Universal template loaded! Customize the layout in edit mode.");
     setEditMode(true);
   };
+
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    );
+  }
 
 
   if (sortedAisles.length === 0) {
