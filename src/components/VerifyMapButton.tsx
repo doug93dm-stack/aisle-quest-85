@@ -52,7 +52,7 @@ const VerifyMapButton = ({ storeId }: VerifyMapButtonProps) => {
 
     if (error) {
       if (error.code === "23505") toast.info("You've already verified this map");
-      else toast.error("Couldn't verify — you may own this store");
+      else toast.error(error.message || "Couldn't verify this map");
       return;
     }
 

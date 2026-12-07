@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Dialog,
   DialogContent,
@@ -60,7 +60,7 @@ const StoreSearch = ({
   const [newStoreAddress, setNewStoreAddress] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const { data: stores } = useQuery({
+  const { data: stores, isError: isStoresError, refetch: refetchStores } = useQuery({
     queryKey: ["stores"],
     queryFn: async () => {
       const { data, error } = await supabase.from("stores").select("*").order("name");
@@ -133,9 +133,20 @@ const StoreSearch = ({
     setCreating(true);
     const name = titleCase(newStoreName);
     const suburb = titleCase(newStoreSuburb);
+    // P1-9: persist GPS coords when we have them (captured via "Use my
+    // current location" — only accurate if the user is at the store when
+    // creating it). There is no `address` column on the stores table
+    // (verified in supabase/migrations + types.ts), so the optional
+    // address field cannot be stored and is intentionally not sent.
     const { data, error } = await supabase
       .from("stores")
-      .insert({ name, suburb, created_by: user.id })
+      .insert({
+        name,
+        suburb,
+        created_by: user.id,
+        latitude: userCoords?.lat ?? null,
+        longitude: userCoords?.lng ?? null,
+      })
       .select()
       .single();
     setCreating(false);
@@ -270,7 +281,7 @@ const StoreSearch = ({
               setSearchQuery(e.target.value);
               if (e.target.value.trim().length > 0) setLocationDetected(false);
             }}
-            placeholder="Enter your street address, suburb, or postcode"
+            placeholder="Search by store name or suburb — e.g. Woolworths Rowville"
             className="h-11 bg-background pl-9 pr-9"
           />
           {searchQuery.length > 0 && (
@@ -285,23 +296,39 @@ const StoreSearch = ({
           )}
         </div>
 
-        {/* Info tooltip */}
+        {/* Search help — Popover, not Tooltip: hover tooltips never open
+            on touch devices, and this is the main way in-store users get
+            help. Copy matches what search actually does (store name /
+            suburb); there is no postcode search. */}
         <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Tooltip>
-            <TooltipTrigger asChild>
+          <Popover>
+            <PopoverTrigger asChild>
               <button type="button" className="inline-flex items-center gap-1.5 hover:text-foreground">
                 <Info className="h-3.5 w-3.5" />
                 <span>Need help searching?</span>
               </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="max-w-xs">
-              Please enter postcode, street or city to search for the nearest store.
-            </TooltipContent>
-          </Tooltip>
+            </PopoverTrigger>
+            <PopoverContent side="bottom" align="start" className="max-w-xs text-xs">
+              Search by store name and suburb — e.g. Woolworths Rowville.
+            </PopoverContent>
+          </Popover>
         </div>
 
-        {/* Results — only when typing or after geolocation */}
-        {showResults && (
+        {/* Store search error state (P1-11) */}
+        {isStoresError && (
+          <div role="alert" className="mt-4 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-4 text-center">
+            <p className="text-sm font-medium text-foreground">Couldn't load stores</p>
+            <p className="mb-3 mt-1 text-xs text-muted-foreground">
+              Check your connection and try again.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => refetchStores()}>
+              Try again
+            </Button>
+          </div>
+        )}
+
+        {/* Results — only when typing or after geolocation (and not on error) */}
+        {showResults && !isStoresError && (
           <div className="mt-4 space-y-2">
             {resultsToShow.length > 0 ? (
               <>

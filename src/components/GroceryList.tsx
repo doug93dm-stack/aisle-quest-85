@@ -20,6 +20,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import Tutorial, { useTutorial } from "@/components/Tutorial";
 import { useAuth } from "@/hooks/useAuth";
 import { useFamily } from "@/hooks/useFamily";
@@ -64,6 +74,22 @@ interface ShoppingItem {
   added_by: string;
 }
 
+// Unchecked items first, then checked; by aisle within each group.
+// Array.sort is stable, so relative order within a (checked, aisle) group
+// is preserved.
+export function sortItemsCheckedLast<T extends { checked: boolean; aisle: number | null }>(list: T[]): T[] {
+  return [...list].sort((a, b) => {
+    if (a.checked !== b.checked) return a.checked ? 1 : -1;
+    return (a.aisle ?? 999) - (b.aisle ?? 999);
+  });
+}
+
+export function filterItemsBySearch<T extends { name: string }>(list: T[], query: string): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...list];
+  return list.filter((i) => i.name.toLowerCase().includes(q));
+}
+
 const GroceryList = () => {
   const { signOut, user } = useAuth();
   const { familyId } = useFamily();
@@ -75,10 +101,16 @@ const GroceryList = () => {
   const { open: tutorialOpen, setOpen: setTutorialOpen } = useTutorial();
   const [showAllStores, setShowAllStores] = useState(false);
   const [unmappedItem, setUnmappedItem] = useState<{ id: string; name: string; storeId: string } | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+
+  // Shared key for the items query, so optimistic updates touch the
+  // exact cache entry the list renders from.
+  const itemsQueryKey = ["shopping-items", familyId, selectedStoreId, user?.id, showAllStores] as const;
 
   // Fetch shopping items from DB scoped to family or personal
-  const { data: items = [] } = useQuery({
-    queryKey: ["shopping-items", familyId, selectedStoreId, user?.id, showAllStores],
+  const { data: items = [], isError: itemsError, refetch: refetchItems } = useQuery({
+    queryKey: itemsQueryKey,
     queryFn: async () => {
       if (!user) return [];
       let query = supabase
@@ -118,7 +150,7 @@ const GroceryList = () => {
     return () => { supabase.removeChannel(channel); };
   }, [familyId, selectedStoreId, user?.id, queryClient]);
 
-  const { data: stores } = useQuery({
+  const { data: stores, isError: storesError, refetch: refetchStores } = useQuery({
     queryKey: ["stores"],
     queryFn: async () => {
       const { data, error } = await supabase.from("stores").select("*").order("name");
@@ -127,7 +159,7 @@ const GroceryList = () => {
     },
   });
 
-  const { data: aisleMap } = useQuery({
+  const { data: aisleMap, isError: aisleMapError, refetch: refetchAisleMap } = useQuery({
     queryKey: ["aisle-map", selectedStoreId],
     queryFn: async () => {
       if (!selectedStoreId) return [];
@@ -267,17 +299,63 @@ const GroceryList = () => {
   const toggleItem = async (id: string) => {
     const item = items.find((i) => i.id === id);
     if (!item) return;
-    await supabase.from("shopping_items").update({ checked: !item.checked }).eq("id", id);
+    const nextChecked = !item.checked;
+    // Optimistic update: flip the checkbox immediately, roll back on error.
+    await queryClient.cancelQueries({ queryKey: itemsQueryKey });
+    const previous = queryClient.getQueryData<ShoppingItem[]>(itemsQueryKey);
+    queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, (old) =>
+      old?.map((i) => (i.id === id ? { ...i, checked: nextChecked } : i))
+    );
+    try {
+      const { error } = await supabase.from("shopping_items").update({ checked: nextChecked }).eq("id", id);
+      if (error) throw error;
+    } catch (e) {
+      queryClient.setQueryData(itemsQueryKey, previous);
+      toast.error("Couldn't update item");
+      console.error("toggleItem error:", e);
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: itemsQueryKey });
+    }
   };
 
   const removeItem = async (id: string) => {
-    await supabase.from("shopping_items").delete().eq("id", id);
+    // Optimistic update: remove the row immediately, roll back on error.
+    await queryClient.cancelQueries({ queryKey: itemsQueryKey });
+    const previous = queryClient.getQueryData<ShoppingItem[]>(itemsQueryKey);
+    queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, (old) =>
+      old?.filter((i) => i.id !== id)
+    );
+    try {
+      const { error } = await supabase.from("shopping_items").delete().eq("id", id);
+      if (error) throw error;
+    } catch (e) {
+      queryClient.setQueryData(itemsQueryKey, previous);
+      toast.error("Couldn't remove item");
+      console.error("removeItem error:", e);
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: itemsQueryKey });
+    }
   };
 
   const clearChecked = async () => {
     const checkedIds = items.filter((i) => i.checked).map((i) => i.id);
     if (checkedIds.length === 0) return;
-    await supabase.from("shopping_items").delete().in("id", checkedIds);
+    // Optimistic update: drop checked rows immediately, roll back on error.
+    await queryClient.cancelQueries({ queryKey: itemsQueryKey });
+    const previous = queryClient.getQueryData<ShoppingItem[]>(itemsQueryKey);
+    queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, (old) =>
+      old?.filter((i) => !i.checked)
+    );
+    try {
+      const { error } = await supabase.from("shopping_items").delete().in("id", checkedIds);
+      if (error) throw error;
+    } catch (e) {
+      queryClient.setQueryData(itemsQueryKey, previous);
+      toast.error("Couldn't clear checked items");
+      console.error("clearChecked error:", e);
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: itemsQueryKey });
+    }
   };
 
   const moveItem = async (id: string, newStoreId: string) => {
@@ -300,8 +378,12 @@ const GroceryList = () => {
     toast.success(`Moved to ${target?.name ?? "store"}`);
   };
 
+  // Returns true only when the insert actually succeeded, so the caller
+  // (BulkImport) can keep the dialog open and skip the success toast on
+  // failure.
   const handleBulkImport = async (imported: { name: string; aisle: number | null }[]) => {
-    if (!user) return;
+    if (!user) return false;
+    if (imported.length === 0) return false;
     const rows = imported.map((item) => ({
       family_id: familyId || null,
       store_id: selectedStoreId || null,
@@ -310,13 +392,21 @@ const GroceryList = () => {
       checked: false,
       added_by: user.id,
     }));
-    await supabase.from("shopping_items").insert(rows);
+    const { error } = await supabase.from("shopping_items").insert(rows);
+    if (error) {
+      console.error("Bulk import insert error:", error);
+      toast.error("Failed to add items to your list");
+      return false;
+    }
+    await queryClient.invalidateQueries({ queryKey: ["shopping-items"] });
+    return true;
   };
 
-  // Sort items by aisle
-  const sortedItems = [...items].sort((a, b) => (a.aisle ?? 999) - (b.aisle ?? 999));
-  const uncheckedItems = sortedItems.filter((i) => !i.checked);
-  const checkedItems = sortedItems.filter((i) => i.checked);
+  // Sort: unchecked first, then checked; by aisle within each group.
+  const sortedItems = sortItemsCheckedLast(items);
+  const visibleItems = filterItemsBySearch(sortedItems, searchQuery);
+  const uncheckedItems = visibleItems.filter((i) => !i.checked);
+  const checkedItems = visibleItems.filter((i) => i.checked);
 
   const grouped = uncheckedItems.reduce<Record<string, ShoppingItem[]>>((acc, item) => {
     const key = item.aisle !== null ? `Aisle ${item.aisle}` : "Unknown Aisle";
@@ -367,14 +457,16 @@ const GroceryList = () => {
       >
         <button
           onClick={() => toggleItem(item.id)}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/30 transition-colors hover:border-primary"
+          className="flex min-h-[28px] min-w-[28px] shrink-0 items-center justify-center rounded-full transition-colors"
           aria-label={`Mark ${item.name} as done`}
-        />
+        >
+          <span className="flex h-5 w-5 items-center justify-center rounded-full border-2 border-primary/30 transition-colors group-hover:border-primary" />
+        </button>
         <span className="flex-1 text-sm text-card-foreground capitalize">{item.name}</span>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
-              className="text-muted-foreground/40 transition-colors hover:text-foreground"
+              className="flex min-h-[28px] min-w-[28px] items-center justify-center rounded-md p-1 text-muted-foreground/40 transition-colors hover:text-foreground"
               aria-label="Item actions"
             >
               <MoreVertical className="h-4 w-4" />
@@ -435,6 +527,16 @@ const GroceryList = () => {
         <div className="mb-6">
           <UserBadges />
         </div>
+
+        {/* Stores failed to load */}
+        {storesError && (
+          <div role="alert" className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm">
+            <span className="text-foreground">Couldn't load stores</span>
+            <Button variant="outline" size="sm" onClick={() => refetchStores()}>
+              Retry
+            </Button>
+          </div>
+        )}
 
         {/* Show selected store badge on the list, if any */}
         {selectedStoreId && selectedStoreName && (
@@ -498,8 +600,30 @@ const GroceryList = () => {
               />
             </form>
 
+            {/* In-list search */}
+            {items.length > 0 && (
+              <div className="mb-4">
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search items..."
+                  className="bg-card"
+                  aria-label="Search items in your list"
+                />
+              </div>
+            )}
+
             {/* List */}
-            {items.length === 0 ? (
+            {itemsError ? (
+              <div role="alert" className="rounded-xl border border-dashed border-destructive/30 bg-card p-8 text-center">
+                <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-destructive/60" />
+                <p className="text-sm font-medium text-foreground mb-1">Couldn't load your list</p>
+                <p className="text-xs text-muted-foreground mb-4">Check your connection and try again.</p>
+                <Button variant="outline" size="sm" onClick={() => refetchItems()}>
+                  Retry
+                </Button>
+              </div>
+            ) : items.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
                 <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
                 <p className="text-sm text-muted-foreground">Your list is empty</p>
@@ -507,6 +631,23 @@ const GroceryList = () => {
               </div>
             ) : (
               <div className="space-y-4">
+                {/* Aisle info failed to load */}
+                {aisleMapError && (
+                  <div role="alert" className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-card px-3 py-2 text-sm">
+                    <span className="text-foreground">Couldn't load aisle info</span>
+                    <Button variant="outline" size="sm" onClick={() => refetchAisleMap()}>
+                      Retry
+                    </Button>
+                  </div>
+                )}
+
+                {/* Search matched nothing */}
+                {items.length > 0 && visibleItems.length === 0 && (
+                  <p className="py-4 text-center text-sm text-muted-foreground">
+                    No items match &ldquo;{searchQuery}&rdquo;
+                  </p>
+                )}
+
                 {/* Scope toggle: active store vs all stores */}
                 {selectedStoreId && (
                   <div className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2">
@@ -590,7 +731,7 @@ const GroceryList = () => {
                       <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                         Checked off ({checkedItems.length})
                       </span>
-                      <button onClick={clearChecked} className="text-xs text-destructive hover:underline">
+                      <button onClick={() => setClearConfirmOpen(true)} className="text-xs text-destructive hover:underline">
                         Clear
                       </button>
                     </div>
@@ -602,10 +743,12 @@ const GroceryList = () => {
                         >
                           <button
                             onClick={() => toggleItem(item.id)}
-                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary"
+                            className="flex min-h-[28px] min-w-[28px] shrink-0 items-center justify-center rounded-full"
                             aria-label={`Uncheck ${item.name}`}
                           >
-                            <Check className="h-3 w-3 text-primary-foreground" aria-hidden="true" />
+                            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary">
+                              <Check className="h-3 w-3 text-primary-foreground" aria-hidden="true" />
+                            </span>
                           </button>
                           <span className="flex-1 text-sm text-muted-foreground line-through capitalize">
                             {item.name}
@@ -622,11 +765,12 @@ const GroceryList = () => {
           <TabsContent value="map">
             <h2 className="sr-only">Store map</h2>
             {selectedStoreId ? (
-              <MapErrorBoundary onReset={() => queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] })}>
-                <StoreMap
-                  storeId={selectedStoreId}
-                  storeName={selectedStoreName ?? ""}
-                  isOwner={!!user}
+              <>
+                <MapErrorBoundary onReset={() => queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] })}>
+                  <StoreMap
+                    storeId={selectedStoreId}
+                    storeName={selectedStoreName ?? ""}
+                    isOwner={!!user}
                   activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))}
                   aisleItemCounts={items.reduce<Record<number, { total: number; remaining: number }>>((acc, item) => {
                     if (item.aisle === null) return acc;
@@ -637,6 +781,7 @@ const GroceryList = () => {
                   }, {})}
                 />
               </MapErrorBoundary>
+              </>
             ) : (
               <div ref={storeSearchRef} className="space-y-3">
                 <div className="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-4 text-center">
@@ -689,6 +834,23 @@ const GroceryList = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear checked items?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will delete {checkedItems.length} checked item{checkedItems.length === 1 ? "" : "s"} from your list. This can&apos;t be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { void clearChecked(); }}>
+              Delete {checkedItems.length} item{checkedItems.length === 1 ? "" : "s"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <InstallPrompt />
       <Tutorial open={tutorialOpen} onClose={() => setTutorialOpen(false)} />

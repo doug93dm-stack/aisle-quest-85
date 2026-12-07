@@ -96,31 +96,15 @@ export function useCategoryLookup(aisleMap: AisleMapEntry[] | undefined) {
     return null;
   };
 
-  /**
-   * Save a brand mapping when user manually assigns an aisle.
-   * Extracts the first word as a potential brand if multi-word.
-   */
-  const learnBrandCategory = async (
-    itemName: string,
-    category: string
-  ) => {
-    const normalized = itemName.toLowerCase().trim();
-    // Only learn if it's not already known
-    const existing = findCategoryForItem(normalized);
-    if (existing) return;
-
-    // Save the full item name as a brand mapping
-    await supabase
-      .from("brand_categories")
-      .insert({ brand_name: normalized, category: category.toLowerCase() })
-      .select();
-  };
-
+  // NOTE (P2-7): a `learnBrandCategory` helper (write a brand mapping when
+  // a user manually assigns an aisle) used to live here. It was never
+  // called anywhere, so it was deleted. The one place it belongs is
+  // GroceryList's assignAisleToUnmapped — if that flow ever wants to
+  // learn mappings, re-add it there.
   return {
     smartLookupAisle,
     findCategoryForItem,
     findAisleByCategory,
-    learnBrandCategory,
     brandCategories,
     keywordCategories,
   };

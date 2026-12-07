@@ -65,8 +65,11 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   const [undoStack, setUndoStack] = useState<Record<number, AisleBox>[]>([]);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [newItemName, setNewItemName] = useState("");
-  const [autoSeeding, setAutoSeeding] = useState(false);
-  const autoSeededRef = useRef(false);
+  // Responsive canvas: measure the wrapper width so the 380px design
+  // canvas scales down on narrow phones instead of overflowing.
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [canvasWidth, setCanvasWidth] = useState(CANVAS_W);
+  const scale = canvasWidth / CANVAS_W;
 
   const { data: storeData } = useQuery({
     queryKey: ["store-detail", storeId],
@@ -77,7 +80,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     },
   });
 
-  const { data: aisleMap, isLoading } = useQuery({
+  const { data: aisleMap, isLoading, isError: isAisleMapError, refetch: refetchAisleMap } = useQuery({
     queryKey: ["aisle-map", storeId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -90,7 +93,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     },
   });
 
-  const { data: savedPositions } = useQuery({
+  const { data: savedPositions, isError: isPositionsError, refetch: refetchPositions } = useQuery({
     queryKey: ["aisle-positions", storeId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -182,14 +185,28 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     setLocalBoxes(merged);
   }, [savedPositions, aisleNumbersKey, editMode]);
 
-  // Auto-load universal template for empty stores
+  // Measure the wrapper width so the canvas scales to fit narrow screens.
+  // The parent (GroceryList) seeds the universal template on store
+  // selection, so this component must NOT auto-seed: the parent seed and
+  // a child auto-seed raced for the same store. The manual
+  // "Start Mapping This Store" button below is the only in-component
+  // seeding path, and it upserts so it is safe even if the parent
+  // already seeded.
+  // Re-run when the map view (un)mounts — early returns above (loading /
+  // error / empty) mean measureRef is not attached on the first commit.
   useEffect(() => {
-    if (sortedAisles.length === 0 && isOwner && !autoSeededRef.current && !autoSeeding && !editMode) {
-      autoSeededRef.current = true;
-      setAutoSeeding(true);
-      createUniversalTemplate().finally(() => setAutoSeeding(false));
-    }
-  }, [sortedAisles.length, isOwner, editMode]);
+    const el = measureRef.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.clientWidth;
+      if (w > 0) setCanvasWidth(Math.min(w, CANVAS_W));
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isLoading, isAisleMapError, isPositionsError, sortedAisles.length === 0]);
 
   const enterEditMode = () => {
     // Snapshot current aisle numbers into the draft
@@ -257,8 +274,9 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         setInteraction({
           type: "drag",
           aisleNum,
-          offsetX: e.clientX - rect.left - box.x,
-          offsetY: e.clientY - rect.top - box.y,
+          // Pointer coords are screen px; divide by scale to get design coords.
+          offsetX: (e.clientX - rect.left) / scale - box.x,
+          offsetY: (e.clientY - rect.top) / scale - box.y,
         });
       } else {
         setInteraction({
@@ -272,7 +290,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       }
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
     },
-    [editMode, localBoxes]
+    [editMode, localBoxes, scale]
   );
 
   const handlePointerMove = useCallback(
@@ -280,23 +298,24 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       if (!interaction) return;
       const rect = canvasRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const canvasHeight = rect.height;
+      // rect is in screen px; divide by scale for design coords.
+      const canvasHeight = rect.height / scale;
 
       if (interaction.type === "drag") {
         const box = localBoxes[interaction.aisleNum];
         if (!box) return;
-        const x = Math.max(0, Math.min(CANVAS_W - box.w, e.clientX - rect.left - interaction.offsetX));
-        const y = Math.max(0, Math.min(canvasHeight - box.h, e.clientY - rect.top - interaction.offsetY));
+        const x = Math.max(0, Math.min(CANVAS_W - box.w, (e.clientX - rect.left) / scale - interaction.offsetX));
+        const y = Math.max(0, Math.min(canvasHeight - box.h, (e.clientY - rect.top) / scale - interaction.offsetY));
         setLocalBoxes((prev) => ({ ...prev, [interaction.aisleNum]: { ...prev[interaction.aisleNum], x, y } }));
       } else {
-        const dx = e.clientX - interaction.startX;
-        const dy = e.clientY - interaction.startY;
+        const dx = (e.clientX - interaction.startX) / scale;
+        const dy = (e.clientY - interaction.startY) / scale;
         const w = Math.max(MIN_W, interaction.startW + dx);
         const h = Math.max(MIN_H, interaction.startH + dy);
         setLocalBoxes((prev) => ({ ...prev, [interaction.aisleNum]: { ...prev[interaction.aisleNum], w, h } }));
       }
     },
-    [interaction, localBoxes]
+    [interaction, localBoxes, scale]
   );
 
   const handlePointerUp = useCallback(() => {
@@ -388,7 +407,11 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
       aisle_number: t.aisle_number,
       item_name: t.item_name,
     }));
-    const { error } = await supabase.from("aisle_map").insert(rows);
+    // Upsert (not insert): the parent seeds the same template on store
+    // selection, so a plain insert would fail with a duplicate-key error
+    // if the parent seed already ran. aisle_map has a unique
+    // constraint on (store_id, item_name).
+    const { error } = await supabase.from("aisle_map").upsert(rows, { onConflict: "store_id,item_name" });
     if (error) {
       toast.error("Failed to create template");
       return;
@@ -423,8 +446,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
 
     await queryClient.invalidateQueries({ queryKey: ["aisle-map", storeId] });
     await queryClient.invalidateQueries({ queryKey: ["aisle-positions", storeId] });
-    toast.success("Universal template loaded! Customize the layout in edit mode.");
-    setEditMode(true);
+    toast.success("Universal template loaded! Tap Edit Layout to customize it.");
   };
 
 
@@ -436,25 +458,36 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     );
   }
 
+  // Surface query failures instead of rendering a misleading empty state.
+  if (isAisleMapError || isPositionsError) {
+    return (
+      <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-6 text-center" role="alert">
+        <p className="text-sm font-medium text-foreground">Couldn't load the store map</p>
+        <p className="mt-1 text-xs text-muted-foreground">Check your connection and try again.</p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-4 gap-1.5"
+          onClick={() => {
+            if (isAisleMapError) void refetchAisleMap();
+            if (isPositionsError) void refetchPositions();
+          }}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
 
   if (sortedAisles.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-card p-10 text-center">
         <Store className="mx-auto mb-4 h-12 w-12 text-muted-foreground/40" />
-        {autoSeeding ? (
-          <div className="flex flex-col items-center gap-2">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-            <p className="text-sm text-muted-foreground">Loading universal template…</p>
-          </div>
-        ) : (
-          <>
-            <p className="text-sm text-muted-foreground mb-4">No aisle data for {storeName} yet</p>
-            {isOwner && (
-              <Button onClick={createUniversalTemplate} className="gap-1.5">
-                <Unlock className="h-4 w-4" /> Start Mapping This Store
-              </Button>
-            )}
-          </>
+        <p className="text-sm text-muted-foreground mb-4">No aisle data for {storeName} yet</p>
+        {isOwner && (
+          <Button onClick={createUniversalTemplate} className="gap-1.5">
+            <Unlock className="h-4 w-4" /> Start Mapping This Store
+          </Button>
         )}
       </div>
     );
@@ -495,6 +528,21 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     setLocalBoxes((prev) => ({ ...prev, [nextAisle]: newBox }));
     toast.success(`Aisle ${nextAisle} added to draft`);
   };
+
+  // Design-space canvas height (380px-wide coordinate system). The
+  // rendered height is designHeight * scale so the canvas shrinks on
+  // narrow screens while box coords stay in design space.
+  const designHeight = (() => {
+    // Fit canvas to the actual content (lowest box bottom) plus padding.
+    // In edit mode, keep extra headroom so users can drag elements lower.
+    const boxes = Object.values(localBoxes);
+    const contentBottom = boxes.length
+      ? Math.max(...boxes.map((b) => b.y + b.h))
+      : 0;
+    const padding = editMode ? 120 : 24;
+    const minHeight = editMode ? CANVAS_H : 200;
+    return Math.max(minHeight, contentBottom + padding);
+  })();
 
   return (
     <>
@@ -625,24 +673,15 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
         </div>
       )}
 
+      <div ref={measureRef} className="w-full max-w-[380px]">
       <div
         ref={canvasRef}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         className="relative rounded-xl border border-border bg-card shadow-sm overflow-hidden"
         style={{
-          width: CANVAS_W,
-          height: (() => {
-            // Fit canvas to the actual content (lowest box bottom) plus padding.
-            // In edit mode, keep extra headroom so users can drag elements lower.
-            const boxes = Object.values(localBoxes);
-            const contentBottom = boxes.length
-              ? Math.max(...boxes.map((b) => b.y + b.h))
-              : 0;
-            const padding = editMode ? 120 : 24;
-            const minHeight = editMode ? CANVAS_H : 200;
-            return Math.max(minHeight, contentBottom + padding);
-          })(),
+          width: canvasWidth,
+          height: designHeight * scale,
           touchAction: "pan-y",
         }}
       >
@@ -655,7 +694,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
             <div
               onPointerDown={(e) => editMode && handlePointerDown(ENTRANCE_KEY, "drag", e)}
               className={`absolute z-10 flex items-center justify-center ${editMode ? "cursor-grab active:cursor-grabbing border border-dashed border-muted-foreground/40 rounded-md" : ""}`}
-              style={{ left: entranceBox.x, top: entranceBox.y, width: entranceBox.w, height: entranceBox.h, touchAction: editMode ? "none" : "auto", zIndex: isBeingDragged ? 50 : 10 }}
+              style={{ left: entranceBox.x * scale, top: entranceBox.y * scale, width: entranceBox.w * scale, height: entranceBox.h * scale, touchAction: editMode ? "none" : "auto", zIndex: isBeingDragged ? 50 : 10 }}
             >
               <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Entrance</span>
             </div>
@@ -664,6 +703,9 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
 
         {sortedAisles.map((aisle) => {
           const box = localBoxes[aisle.number] ?? { x: 0, y: 0, w: DEFAULT_W, h: DEFAULT_H };
+          // Rendered (scaled) dimensions — design coords stay the source of truth.
+          const rw = box.w * scale;
+          const rh = box.h * scale;
           const isActive = activeAisles?.has(aisle.number);
           const counts = aisleItemCounts?.[aisle.number];
           const isBeingInteracted = interaction?.aisleNum === aisle.number;
@@ -671,9 +713,19 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
           return (
             <div
               key={aisle.number}
+              role="button"
+              tabIndex={editMode ? -1 : 0}
+              aria-label={aisle.number === 0 ? `Produce, ${aisle.items.length} items` : `Aisle ${aisle.number}, ${aisle.items.length} items`}
               onPointerDown={(e) => handlePointerDown(aisle.number, "drag", e)}
               onClick={() => {
                 if (!editMode && !interaction) setSelectedAisle(aisle);
+              }}
+              onKeyDown={(e) => {
+                if (editMode) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelectedAisle(aisle);
+                }
               }}
               className={`absolute flex items-center justify-center rounded-md border-2 transition-shadow select-none overflow-hidden ${
                 editMode
@@ -683,10 +735,10 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                   : "border-primary/20 bg-primary/5 hover:border-primary hover:bg-primary/10 cursor-pointer"
               }`}
               style={{
-                width: box.w,
-                height: box.h,
-                left: box.x,
-                top: box.y,
+                width: rw,
+                height: rh,
+                left: box.x * scale,
+                top: box.y * scale,
                 zIndex: isBeingInteracted ? 50 : 1,
                 touchAction: editMode ? "none" : "auto",
               }}
@@ -694,10 +746,10 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
               {(() => {
                 const label = aisle.number === 0 ? "Produce" : `Aisle ${aisle.number}`;
                 const shortLabel = aisle.number === 0 ? "P" : String(aisle.number);
-                const isNarrow = box.w < 55;
-                const isTiny = box.w < 38;
-                const isShort = box.h < 50;
-                const fontSize = Math.max(8, Math.min(12, box.w / 7, box.h / 5));
+                const isNarrow = rw < 55;
+                const isTiny = rw < 38;
+                const isShort = rh < 50;
+                const fontSize = Math.max(8, Math.min(12, rw / 7, rh / 5));
                 const subFontSize = Math.max(7, fontSize - 2);
 
                 return (
@@ -717,7 +769,8 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                 );
               })()}
 
-              {/* Delete handle — top-right corner (draft only; commit on Save) */}
+              {/* Delete handle — top-right corner (draft only; commit on Save).
+                  Visible circle stays 20px; the button hit area is 32px for touch. */}
               {editMode && (
                 <button
                   onClick={(e) => {
@@ -738,24 +791,29 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                     });
                     toast(`Aisle ${aisle.number} removed from draft`);
                   }}
-                  className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/80"
+                  className="group absolute -top-2 -right-2 flex h-8 w-8 items-center justify-center"
                   title="Remove aisle"
                   aria-label={`Remove aisle ${aisle.number}`}
                 >
-                  <X className="h-3 w-3" aria-hidden="true" />
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm group-hover:bg-destructive/80">
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </span>
                 </button>
               )}
 
-              {/* Resize handle — bottom-right corner */}
+              {/* Resize handle — bottom-right corner.
+                  Visible grip stays 20px; the hit area is 28px for touch. */}
               {editMode && (
                 <div
                   onPointerDown={(e) => handlePointerDown(aisle.number, "resize", e)}
-                  className="absolute -bottom-1 -right-1 flex h-5 w-5 cursor-nwse-resize items-center justify-center rounded-sm bg-primary shadow-sm"
+                  className="absolute -bottom-1 -right-1 flex h-7 w-7 cursor-nwse-resize items-center justify-center"
                   title="Drag to resize"
                 >
-                  <svg width="10" height="10" viewBox="0 0 10 10" className="text-primary-foreground">
-                    <path d="M9 1L1 9M9 5L5 9M9 9L9 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                  </svg>
+                  <span className="flex h-5 w-5 items-center justify-center rounded-sm bg-primary shadow-sm">
+                    <svg width="10" height="10" viewBox="0 0 10 10" className="text-primary-foreground">
+                      <path d="M9 1L1 9M9 5L5 9M9 9L9 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                  </span>
                 </div>
               )}
             </div>
@@ -771,16 +829,17 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
             <div
               onPointerDown={(e) => editMode && handlePointerDown(CHECKOUT_KEY, "drag", e)}
               className={`absolute z-10 flex items-center justify-center ${editMode ? "cursor-grab active:cursor-grabbing border border-dashed border-muted-foreground/40 rounded-md" : ""}`}
-              style={{ left: checkoutBox.x, top: checkoutBox.y, width: checkoutBox.w, height: checkoutBox.h, touchAction: editMode ? "none" : "auto", zIndex: isBeingDragged ? 50 : 10 }}
+              style={{ left: checkoutBox.x * scale, top: checkoutBox.y * scale, width: checkoutBox.w * scale, height: checkoutBox.h * scale, touchAction: editMode ? "none" : "auto", zIndex: isBeingDragged ? 50 : 10 }}
             >
               <span className="rounded-md bg-muted px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Checkout</span>
             </div>
           );
         })()}
       </div>
+      </div>
 
       <div className={`flex flex-col items-center gap-2 ${editMode ? "mt-4 pb-24" : "mt-4"}`}>
-        {storeData?.published && !isOwner && (
+        {storeData?.published && (
           <VerifyMapButton storeId={storeId} />
         )}
         {storeData?.published ? (
@@ -794,7 +853,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
               setIsPublishing(true);
               const { error } = await supabase.from("stores").update({ published: true }).eq("id", storeId);
               setIsPublishing(false);
-              if (error) { toast.error("Failed to publish store"); return; }
+              if (error) { toast.error(error.message || "Failed to publish store"); return; }
               await queryClient.invalidateQueries({ queryKey: ["store-detail", storeId] });
               toast.success(`${storeName} is now published and visible to all users!`);
             }}

@@ -17,7 +17,9 @@ interface BulkImportProps {
   storeName: string;
   aisleMap: { aisle_number: number; item_name: string }[];
   existingItems: string[];
-  onImport: (items: { name: string; aisle: number | null }[]) => void;
+  // Returns true only when the items were actually inserted, so the
+  // dialog can stay open (and skip the success toast) on failure.
+  onImport: (items: { name: string; aisle: number | null }[]) => Promise<boolean> | boolean;
 }
 
 const BulkImport = ({ storeId, storeName, aisleMap, existingItems, onImport }: BulkImportProps) => {
@@ -71,7 +73,12 @@ const BulkImport = ({ storeId, storeName, aisleMap, existingItems, onImport }: B
           aisle: typeof item.aisle === "number" ? item.aisle : null,
         })) ?? newItems.map((n) => ({ name: n, aisle: null }));
 
-      onImport(sortedItems);
+      const ok = await onImport(sortedItems);
+      if (!ok) {
+        // Insert failed — the parent already toasted the error. Keep the
+        // dialog open (and the pasted text) so the user can retry.
+        return;
+      }
       toast.success(`Added ${sortedItems.length} items to your list!`);
       setText("");
       setOpen(false);

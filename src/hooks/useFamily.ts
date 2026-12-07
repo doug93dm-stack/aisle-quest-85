@@ -1,6 +1,7 @@
+import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
+import { useAuth, ensureFamilyForUser } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
 export const useFamily = () => {
@@ -24,6 +25,22 @@ export const useFamily = () => {
 
   const familyId = membership?.family_id ?? null;
   const family = membership?.families ?? null;
+
+  // Self-heal: if the signed-in user has no family, ensure one exists.
+  // The sign-in flow (useAuth) already triggers this, but the membership
+  // query can win the race and render before it finishes; this covers that
+  // gap and refetches the membership once setup completes. Attempted once
+  // per user per mount (tracked in a ref) so a failed setup cannot loop:
+  // the user can still create a family manually from FamilySettings.
+  const ensureAttemptedRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!user || membershipLoading || membership !== null) return;
+    if (ensureAttemptedRef.current.has(user.id)) return;
+    ensureAttemptedRef.current.add(user.id);
+    void ensureFamilyForUser(user.id).then(() => {
+      void queryClient.invalidateQueries({ queryKey: ["family-membership"] });
+    });
+  }, [user, membership, membershipLoading, queryClient]);
 
   const { data: members } = useQuery({
     queryKey: ["family-members", familyId],

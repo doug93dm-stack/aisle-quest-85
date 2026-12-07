@@ -46,6 +46,12 @@ const Auth = () => {
   };
 
   const handleGoogleSignIn = async () => {
+    // Google has no remember-me checkbox (it defaults to remembered), so
+    // record that explicitly. Without this, a stale "false" left over from an
+    // earlier email sign-in with "Remember me" unchecked makes useAuth sign
+    // the user straight back out on a fresh tab. Set it before the OAuth
+    // redirect, as this page unmounts during the redirect.
+    localStorage.setItem("auth_remember_me", "true");
     const result = await lovable.auth.signInWithOAuth("google", {
       redirect_uri: window.location.origin,
     });

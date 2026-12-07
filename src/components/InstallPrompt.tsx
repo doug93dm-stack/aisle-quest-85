@@ -17,7 +17,7 @@ const InstallPrompt = () => {
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-foreground">Add ShopMap to Home Screen</p>
-          <p className="text-xs text-muted-foreground">Works offline in stores with bad reception</p>
+          <p className="text-xs text-muted-foreground">Your saved lists work offline; adding or changing items needs a connection</p>
         </div>
         <Button size="sm" onClick={install} className="shrink-0">
           Install
