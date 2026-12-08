@@ -3,50 +3,49 @@
 -- Source: OpenStreetMap via the Geofabrik Victoria extract
 -- (https://download.geofabrik.de/australia-oceania/australia/victoria/victoria-latest.osm.pbf),
 -- downloaded 8 Dec 2026. Cleaned/deduped by scripts/fetch_vic_stores.py
--- (1,454 rows) and reviewed by hand: 14 rows dropped, see below.
--- Rows in this file: 1440.
+-- (1,454 rows) and reviewed by hand: 8 rows dropped, see below.
+-- Rows in this file: 1446.
 --
 -- Target: public.stores (name, suburb, postcode, address, latitude,
 -- longitude, published=false, created_by=NULL). Requires the schema
--- migration 20261208040000_add_address_postcode_to_stores.sql to have
--- run first (adds the address/postcode columns).
+-- migration 20261208040000_add_address_postcode_to_stores.sql and the
+-- constraint migration 20261208041500_relax_store_unique_constraint.sql
+-- to have run first (address/postcode columns; UNIQUE(name, suburb)
+-- replaced by UNIQUE(name, latitude, longitude)).
 --
 -- RUN-ONCE / IDEMPOTENT: each batch inserts only rows whose
 -- (name, latitude, longitude) is not already present (WHERE NOT EXISTS,
 -- NULL-safe via IS NOT DISTINCT FROM), and ON CONFLICT DO NOTHING skips
--- rows colliding with stores already in the DB -- e.g. the existing
--- Woolworths Rowville / Endeavour Hills rows, or a same name+suburb pair
--- under the UNIQUE(name, suburb) constraint. Re-running this file inserts
--- nothing new. It never updates or deletes existing rows.
+-- rows colliding on (name, latitude, longitude) with stores already in
+-- the DB. Re-running this file inserts nothing new. It never updates or
+-- deletes existing rows. Note: legacy rows with NULL coordinates (e.g.
+-- the existing Woolworths Endeavour Hills row) do not match any seed row
+-- on coordinates, so the seed adds the located store alongside them --
+-- a backfill of those legacy rows' coordinates is a separate follow-up.
 --
--- Dropped rows (kept out of the seed; source OSM ids so they can be
--- re-seeded if the UNIQUE(name, suburb) constraint is ever relaxed):
+-- Dropped rows (kept out of the seed as near-duplicates of the same
+-- store; source OSM ids listed):
 --   * Psarakos Market (node/328419988): Psarakos Market: one of three points for the same market; keeping way/540657124
 --   * Psarakos Market (way/617287494): Psarakos Market: one of three points for the same market; keeping way/540657124 (only one with address/suburb/postcode)
---   * Wholefood Merchants (way/1301257947): Wholefood Merchants, Ferntree Gully: same name+suburb as way/1301257943, 73 m apart (corner site, two street addresses); DB UNIQUE(name, suburb) forces one
+--   * Wholefood Merchants (way/1301257947): Wholefood Merchants, Ferntree Gully: same store as way/1301257943, 73 m apart (corner site, two street addresses); near-duplicate, kept out
 --   * Coles Partner Pickup (node/12618229837): Coles Partner Pickup: pickup point of the Coles 68.9 m away
---   * Coles (node/278926518): Coles, Croydon: second Coles in Croydon (5-15 Kent Ave); keeping way/191668004 (434 Maroondah Hwy). UNIQUE(name, suburb) forces one
---   * Coles (node/9287409313): Coles, Mildura: second Coles in Mildura (832 Fifteenth St); keeping way/295344976 (45-65 Lime Ave). UNIQUE(name, suburb) forces one
---   * Coles (node/3214773256): Coles, Ringwood: second Coles in Ringwood (Maroondah Hwy, no street number); keeping node/565827592 (59 Maroondah Hwy). UNIQUE(name, suburb) forces one
 --   * Tormey's IGA plus liquor (node/4127791681): Tormey's IGA plus liquor: same store as Tormey's IGA, 15.5 m away
 --   * IGA Liquor (way/1264378184): IGA Liquor, Heathmont: liquor dept of the IGA at the same address (116-120 Canterbury Rd), 8.2 m away
 --   * Ritchies (node/2176517108): Ritchies: same store as Ritchies IGA (way/317937787), 29.4 m away
 --   * Woolworths (node/12199002157): Woolworths: node+way double-mapping of the same store (way/27370878), 16.5 m away
---   * Woolworths (way/108178136): Woolworths, Ferntree Gully: second Woolworths in Ferntree Gully (854 Burwood Hwy); keeping way/32079895 (1038-1042 Burwood Hwy). UNIQUE(name, suburb) forces one
---   * Woolworths (way/220483801): Woolworths, Preston: second Woolworths in Preston (334 Murray Rd); keeping way/28296634 (50 Plenty Rd). UNIQUE(name, suburb) forces one
---   * Woolworths (node/655118656): Woolworths, Wendouree: second Woolworths in Wendouree (no address); keeping way/148877258 (1201-1205 Howitt St). UNIQUE(name, suburb) forces one
 --
--- NOTE: the live DB's UNIQUE(name, suburb) constraint cannot hold two
--- stores of the same chain in the same suburb, so 6 genuinely separate
--- stores (a second Coles in Croydon/Mildura/Ringwood, a second
--- Woolworths in Ferntree Gully/Preston/Wendouree) were left out -- see
--- the dropped list above. Relaxing that constraint is a separate
--- decision; it is NOT changed by this file or the schema migration.
+-- NOTE: the 6 genuinely separate second stores that the old
+-- UNIQUE(name, suburb) constraint forced out (a second Coles in
+-- Croydon/Mildura/Ringwood and a second Woolworths in Ferntree
+-- Gully/Preston/Wendouree) are INCLUDED in this file. The constraint is
+-- relaxed by 20261208041500_relax_store_unique_constraint.sql, which must
+-- run before this seed.
 
--- Batch 1 of 3: rows 1-480 of 1440
+-- Batch 1 of 3: rows 1-480 of 1446
 INSERT INTO public.stores (name, suburb, postcode, address, latitude, longitude, published, created_by)
 SELECT v.name, v.suburb, v.postcode, v.address, v.latitude, v.longitude, v.published, v.created_by
 FROM (VALUES
+
   ($v$289 Asian Supermarket$v$, NULL, NULL, NULL, -37.853257, 145.159746, false, NULL),
   ($v$ABC Supermarket$v$, NULL, NULL, $v$68 Doncaster Road$v$, -37.792806, 145.071036, false, NULL),
   ($v$ARC Asian Grocers$v$, NULL, $v$3072$v$, $v$1 Cook Street$v$, -37.738325, 145.002241, false, NULL),
@@ -536,10 +535,12 @@ WHERE NOT EXISTS (
 )
 ON CONFLICT DO NOTHING;
 
--- Batch 2 of 3: rows 481-960 of 1440
+
+-- Batch 2 of 3: rows 481-960 of 1446
 INSERT INTO public.stores (name, suburb, postcode, address, latitude, longitude, published, created_by)
 SELECT v.name, v.suburb, v.postcode, v.address, v.latitude, v.longitude, v.published, v.created_by
 FROM (VALUES
+
   ($v$Aldi$v$, NULL, NULL, $v$33 Hutchinson Street$v$, -37.76095, 145.349185, false, NULL),
   ($v$Aldi$v$, NULL, NULL, $v$245-253 South Valley Road$v$, -38.196143, 144.318771, false, NULL),
   ($v$Aldi$v$, NULL, NULL, $v$280-282 Bay Road$v$, -37.955772, 145.033442, false, NULL),
@@ -805,6 +806,7 @@ FROM (VALUES
   ($v$Coles$v$, $v$Collingwood$v$, $v$3066$v$, $v$172 Smith Street$v$, -37.803803, 144.983619, false, NULL),
   ($v$Coles$v$, $v$Corio$v$, $v$3214$v$, $v$83A Purnell Road$v$, -38.075946, 144.355695, false, NULL),
   ($v$Coles$v$, $v$Cowes$v$, $v$3922$v$, $v$89 Church Street$v$, -38.452657, 145.238423, false, NULL),
+  ($v$Coles$v$, $v$Croydon$v$, $v$3136$v$, $v$5-15 Kent Avenue$v$, -37.794199, 145.279174, false, NULL),
   ($v$Coles$v$, $v$Croydon$v$, $v$3136$v$, $v$434 Maroondah Highway$v$, -37.79715, 145.257025, false, NULL),
   ($v$Coles$v$, $v$Croydon North$v$, $v$3136$v$, $v$401-415 Maroondah Highway$v$, -37.771066, 145.294031, false, NULL),
   ($v$Coles$v$, $v$Drysdale$v$, $v$3222$v$, $v$24-32 Murradoc Road$v$, -38.174075, 144.572936, false, NULL),
@@ -814,10 +816,12 @@ FROM (VALUES
   ($v$Coles$v$, $v$Greenvale$v$, $v$3059$v$, $v$1 Greenvale Drive$v$, -37.639343, 144.882512, false, NULL),
   ($v$Coles$v$, $v$Kew$v$, $v$3101$v$, $v$369 High Street$v$, -37.803744, 145.037604, false, NULL),
   ($v$Coles$v$, $v$Lilydale$v$, $v$3140$v$, $v$Castella Street$v$, -37.756397, 145.354228, false, NULL),
+  ($v$Coles$v$, $v$Mildura$v$, $v$3500$v$, $v$832 Fifteenth Street$v$, -34.210827, 142.139607, false, NULL),
   ($v$Coles$v$, $v$Mildura$v$, $v$3500$v$, $v$45-65 Lime Avenue$v$, -34.183434, 142.15979, false, NULL),
   ($v$Coles$v$, $v$Myrtleford$v$, $v$3737$v$, $v$37-41 Clyde Street$v$, -36.56142, 146.72652, false, NULL),
   ($v$Coles$v$, $v$Reservoir$v$, $v$3073$v$, $v$325 Spring Street$v$, -37.714487, 145.007272, false, NULL),
   ($v$Coles$v$, $v$Ringwood$v$, $v$3134$v$, $v$59 Maroondah Highway$v$, -37.815509, 145.221272, false, NULL),
+  ($v$Coles$v$, $v$Ringwood$v$, $v$3134$v$, $v$Maroondah Highway$v$, -37.811793, 145.229972, false, NULL),
   ($v$Coles$v$, $v$Sebastopol$v$, $v$3356$v$, $v$212 Albert Street$v$, -37.599724, 143.839904, false, NULL),
   ($v$Coles$v$, $v$Shepparton$v$, $v$3630$v$, $v$25-31 Vaughan Street$v$, -36.382621, 145.400924, false, NULL),
   ($v$Coles Local$v$, $v$Surrey Hills$v$, $v$3127$v$, $v$126 Union Road$v$, -37.824127, 145.097104, false, NULL),
@@ -1016,10 +1020,7 @@ FROM (VALUES
   ($v$IGA$v$, NULL, NULL, NULL, -37.347959, 144.741433, false, NULL),
   ($v$IGA$v$, NULL, NULL, NULL, -37.894781, 144.622408, false, NULL),
   ($v$IGA$v$, NULL, NULL, NULL, -37.798524, 144.817762, false, NULL),
-  ($v$IGA$v$, NULL, NULL, NULL, -37.712582, 144.726016, false, NULL),
-  ($v$IGA$v$, NULL, NULL, NULL, -37.827802, 145.194344, false, NULL),
-  ($v$IGA$v$, NULL, NULL, $v$200 Victoria Street$v$, -37.559623, 143.885253, false, NULL),
-  ($v$IGA$v$, NULL, NULL, NULL, -37.719129, 144.907195, false, NULL)
+  ($v$IGA$v$, NULL, NULL, NULL, -37.712582, 144.726016, false, NULL)
 ) AS v(name, suburb, postcode, address, latitude, longitude, published, created_by)
 WHERE NOT EXISTS (
   SELECT 1 FROM public.stores s
@@ -1029,10 +1030,15 @@ WHERE NOT EXISTS (
 )
 ON CONFLICT DO NOTHING;
 
--- Batch 3 of 3: rows 961-1440 of 1440
+
+-- Batch 3 of 3: rows 961-1446 of 1446
 INSERT INTO public.stores (name, suburb, postcode, address, latitude, longitude, published, created_by)
 SELECT v.name, v.suburb, v.postcode, v.address, v.latitude, v.longitude, v.published, v.created_by
 FROM (VALUES
+
+  ($v$IGA$v$, NULL, NULL, NULL, -37.827802, 145.194344, false, NULL),
+  ($v$IGA$v$, NULL, NULL, $v$200 Victoria Street$v$, -37.559623, 143.885253, false, NULL),
+  ($v$IGA$v$, NULL, NULL, NULL, -37.719129, 144.907195, false, NULL),
   ($v$IGA$v$, NULL, NULL, NULL, -37.707108, 144.918612, false, NULL),
   ($v$IGA$v$, NULL, NULL, NULL, -37.800046, 144.965325, false, NULL),
   ($v$IGA$v$, NULL, NULL, NULL, -37.713774, 144.628786, false, NULL),
@@ -1486,6 +1492,7 @@ FROM (VALUES
   ($v$Woolworths$v$, $v$Doncaster East$v$, $v$3109$v$, $v$958-978 Doncaster Road$v$, -37.789434, 145.158247, false, NULL),
   ($v$Woolworths$v$, $v$Echuca$v$, $v$3564$v$, NULL, -36.12974, 144.75164, false, NULL),
   ($v$Woolworths$v$, $v$Ferntree Gully$v$, $v$3156$v$, $v$1038-1042 Burwood Highway$v$, -37.889339, 145.293726, false, NULL),
+  ($v$Woolworths$v$, $v$Ferntree Gully$v$, $v$3156$v$, $v$854 Burwood Highway$v$, -37.883656, 145.2778, false, NULL),
   ($v$Woolworths Metro$v$, $v$Fitzroy$v$, $v$3065$v$, $v$377-379 Smith Street$v$, -37.797902, 144.98422, false, NULL),
   ($v$Woolworths$v$, $v$Frankston$v$, NULL, NULL, -38.140202, 145.126413, false, NULL),
   ($v$Woolworths$v$, $v$Gladstone Park$v$, $v$3043$v$, $v$34 Gladstone Park Drive$v$, -37.687542, 144.884908, false, NULL),
@@ -1502,6 +1509,7 @@ FROM (VALUES
   ($v$Woolworths$v$, $v$Mordialloc$v$, $v$3195$v$, $v$598-618 Main Street$v$, -38.008012, 145.086701, false, NULL),
   ($v$Woolworths$v$, $v$Newtown$v$, $v$3220$v$, $v$288 Shannon Avenue$v$, -38.145753, 144.336116, false, NULL),
   ($v$Woolworths$v$, $v$Preston$v$, $v$3072$v$, $v$50 Plenty Road$v$, -37.751268, 145.003574, false, NULL),
+  ($v$Woolworths$v$, $v$Preston$v$, $v$3072$v$, $v$334 Murray Road$v$, -37.737135, 145.002773, false, NULL),
   ($v$Woolworths$v$, $v$Ringwood$v$, $v$3134$v$, $v$171-175 Maroondah Highway$v$, -37.812041, 145.228458, false, NULL),
   ($v$Woolworths$v$, $v$Sale$v$, $v$3850$v$, $v$37-79 New Railway Road$v$, -38.106591, 147.062114, false, NULL),
   ($v$Woolworths$v$, $v$Scoresby$v$, $v$3179$v$, $v$1385 Ferntree Gully Road$v$, -37.89831, 145.231809, false, NULL),
@@ -1510,6 +1518,7 @@ FROM (VALUES
   ($v$Woolworths$v$, $v$South Yarra$v$, $v$3141$v$, $v$670 Chapel Mews$v$, -37.83719, 144.99699, false, NULL),
   ($v$Woolworths$v$, $v$St Albans$v$, $v$3021$v$, $v$315-321 Main Road East$v$, -37.74487, 144.801642, false, NULL),
   ($v$Woolworths$v$, $v$Warrnambool$v$, $v$3280$v$, $v$Gateway Road$v$, -38.382403, 142.518395, false, NULL),
+  ($v$Woolworths$v$, $v$Wendouree$v$, $v$3355$v$, NULL, -37.533619, 143.825241, false, NULL),
   ($v$Woolworths$v$, $v$Wendouree$v$, $v$3355$v$, $v$1201-1205 Howitt Street$v$, -37.540414, 143.830231, false, NULL),
   ($v$Woolworths$v$, $v$Williamstown$v$, $v$3016$v$, $v$71 Kororoit Creek Road$v$, -37.857763, 144.882587, false, NULL),
   ($v$Woolworths Metro$v$, $v$Yarraville$v$, $v$3013$v$, $v$4-6 Anderson Street$v$, -37.816554, 144.891689, false, NULL)
