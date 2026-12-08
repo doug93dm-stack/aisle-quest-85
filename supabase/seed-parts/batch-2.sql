@@ -3,7 +3,7 @@
 
 -- Batch 2 of 3: rows 481-960 of 1446
 INSERT INTO public.stores (name, suburb, postcode, address, latitude, longitude, published, created_by)
-SELECT v.name, v.suburb, v.postcode, v.address, v.latitude, v.longitude, v.published, v.created_by
+SELECT v.name, v.suburb, v.postcode, v.address, v.latitude, v.longitude, v.published, v.created_by::uuid
 FROM (VALUES
 
   ($v$Aldi$v$, NULL, NULL, $v$33 Hutchinson Street$v$, -37.76095, 145.349185, false, NULL),

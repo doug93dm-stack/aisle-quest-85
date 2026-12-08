@@ -3,7 +3,7 @@
 
 -- Batch 3 of 3: rows 961-1446 of 1446
 INSERT INTO public.stores (name, suburb, postcode, address, latitude, longitude, published, created_by)
-SELECT v.name, v.suburb, v.postcode, v.address, v.latitude, v.longitude, v.published, v.created_by
+SELECT v.name, v.suburb, v.postcode, v.address, v.latitude, v.longitude, v.published, v.created_by::uuid
 FROM (VALUES
 
   ($v$IGA$v$, NULL, NULL, NULL, -37.827802, 145.194344, false, NULL),
