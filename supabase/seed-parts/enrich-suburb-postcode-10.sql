@@ -1,0 +1,76 @@
+-- ShopMap store enrichment: fill NULL suburb/postcode by
+-- point-in-polygon (Geoscape VIC localities 2026-08-17; ABS POA 2021).
+-- Fills ONLY currently-NULL values; existing OSM values untouched.
+-- Guarded so re-runs insert nothing. Apply in file order.
+-- Rows in this file: 70
+
+UPDATE public.stores SET suburb = 'Carlton', postcode = '3053' WHERE id = 'ef8405bf-0f3d-416e-9980-8750b16c9c10'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Edithvale' WHERE id = 'efa032f3-c288-4da8-8b94-6c6f4fc2bd11'::uuid AND suburb IS NULL;
+UPDATE public.stores SET suburb = 'Altona Meadows', postcode = '3028' WHERE id = 'f0162630-57b6-49fd-a4f1-922fb2fd860a'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Thornhill Park', postcode = '3335' WHERE id = 'f043a7a1-701f-44b3-8874-dd6884fab5f9'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Brunswick', postcode = '3056' WHERE id = 'f052ed1b-30f3-4ffd-bb4d-e91f029eb3a3'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Werribee', postcode = '3030' WHERE id = 'f060e002-661f-4388-9bae-846a7f6020c4'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET postcode = '3168' WHERE id = 'f08abc8b-3594-4ce5-8617-8bf2292dcdd0'::uuid AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Coburg', postcode = '3058' WHERE id = 'f09ab950-0976-46d4-b435-7b6bb8ad8387'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Romsey', postcode = '3434' WHERE id = 'f0b40e0c-2593-42a7-96c5-d08a803ef25c'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Mallacoota', postcode = '3892' WHERE id = 'f0b79d20-7566-408f-9fb6-d8f4a843d2c9'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Mount Waverley', postcode = '3149' WHERE id = 'f0c5011c-ad7a-4427-aa95-43a34d3d5325'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Somerville', postcode = '3912' WHERE id = 'f0ea5e58-2e4c-437e-9f6c-af8db767bebb'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Springvale', postcode = '3171' WHERE id = 'f177f680-4d84-4c29-b3d5-3910f3ba3d94'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Hawthorn', postcode = '3122' WHERE id = 'f18f4988-fc48-4544-b44c-b63f0669fb58'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Warrnambool', postcode = '3280' WHERE id = 'f2489468-5396-4579-90b2-a2bd7c7a30de'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Baxter', postcode = '3911' WHERE id = 'f292733a-1a96-4402-bbf2-e5db780e5ce5'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Olinda', postcode = '3788' WHERE id = 'f2b787c8-f059-4599-847a-1d02a2cf0a2e'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Parkville', postcode = '3052' WHERE id = 'f2d52814-0eb1-4632-9ede-42b6933a175a'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Docklands', postcode = '3008' WHERE id = 'f314297a-82b6-4000-89dd-532a31f9cdbc'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Traralgon', postcode = '3844' WHERE id = 'f3482e22-2321-4b9d-854a-a99840f9befd'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Footscray', postcode = '3011' WHERE id = 'f36de70e-49c4-477a-998a-ccf648572a43'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'St Albans', postcode = '3021' WHERE id = 'f3b61167-2aa2-4782-a216-9e27ae1d4618'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Dandenong', postcode = '3175' WHERE id = 'f3b7c038-a666-4495-9724-f79ab50e78ce'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Heidelberg', postcode = '3084' WHERE id = 'f3d274b1-e316-4e29-a93b-4147d309c6d6'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Shepparton' WHERE id = 'f427b5d2-06dc-4d14-a335-11b9944826fb'::uuid AND suburb IS NULL;
+UPDATE public.stores SET suburb = 'Avondale Heights', postcode = '3034' WHERE id = 'f444c00d-c22b-42d1-8cbf-6170d41fbb5f'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'West Melbourne', postcode = '3003' WHERE id = 'f4898131-084e-4156-bd3c-7fb57025eab3'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Melbourne', postcode = '3000' WHERE id = 'f4cef0c0-cded-4583-b0da-d4cd620fe466'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Mont Albert', postcode = '3127' WHERE id = 'f556f4a5-164d-4971-8926-eb5ad8014f2e'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Warracknabeal', postcode = '3393' WHERE id = 'f55b4608-ddac-4edb-9f9d-bcea76f30990'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Keysborough', postcode = '3173' WHERE id = 'f59e0bb3-eb56-4e78-9e11-fd00ab88ac3a'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Melbourne', postcode = '3000' WHERE id = 'f5bb9beb-62a0-4347-aeb3-a4be961df0ee'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Northcote', postcode = '3070' WHERE id = 'f5d19f09-4780-4e1f-a887-4c7fbbd9d745'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'South Yarra', postcode = '3141' WHERE id = 'f5eb1059-5d0f-4b85-87ba-ca39c61a72a3'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Camberwell', postcode = '3124' WHERE id = 'f601934e-7205-4ac1-b2b1-d7f8bfc4688b'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Fitzroy', postcode = '3065' WHERE id = 'f60212dc-b66e-44eb-ab1f-e9fbf37d1bdf'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Colac', postcode = '3250' WHERE id = 'f6029b57-537b-48d9-a855-0ab6c5dec632'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Abbotsford', postcode = '3067' WHERE id = 'f611ea2c-499d-4b57-93f9-93752fb36eeb'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Swan Hill', postcode = '3585' WHERE id = 'f69a1710-0176-429e-98d5-7b0a6f189688'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Southbank', postcode = '3006' WHERE id = 'f6ae863e-3a60-4cca-a4b6-bed68d32d5c4'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Rutherglen', postcode = '3685' WHERE id = 'f717f6e3-8530-4231-bff5-7488f5f67fb7'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Hamilton', postcode = '3300' WHERE id = 'f7c426cb-ebd0-4c70-998e-2b396d28c40c'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'McCrae', postcode = '3938' WHERE id = 'f7d0dc78-c6bf-41b4-b65b-dffa15ef025b'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Beaconsfield', postcode = '3807' WHERE id = 'f8b82dea-e9db-412e-b9df-463af401049a'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Endeavour Hills', postcode = '3802' WHERE id = 'f8f67436-a17e-4fda-b374-289b90fe5a6b'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Baranduda', postcode = '3691' WHERE id = 'f8f6e99f-2c7b-4b7c-bf70-a15b21bbbb56'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Kilsyth', postcode = '3137' WHERE id = 'f8ff96cd-4589-4631-a8e5-417fc0e48fd3'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Doncaster', postcode = '3108' WHERE id = 'fa161456-a8ae-4faf-8870-96513c18f859'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Huntly', postcode = '3551' WHERE id = 'fa3b3f48-6265-43d7-8520-876840a0851c'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Rowville', postcode = '3178' WHERE id = 'fa3ff01f-edd8-46e2-91f4-95abd28c0e38'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Korumburra', postcode = '3950' WHERE id = 'fa4df452-5e5b-4d3d-8115-45a1debc65ee'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Wandong', postcode = '3758' WHERE id = 'fa56a637-b500-43cd-8669-3d6103e5bd59'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Glenroy', postcode = '3046' WHERE id = 'fa63ecd4-7eff-42e5-8689-487aefe45ac5'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Patterson Lakes', postcode = '3197' WHERE id = 'faf860fb-a1ea-4c6b-aa43-8219d85cb022'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Kensington', postcode = '3031' WHERE id = 'fb338c72-6f8a-48a0-9d82-b79d237327ff'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Hillside', postcode = '3037' WHERE id = 'fbbd8be9-5133-438b-acad-4777e81b0e73'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Sunbury', postcode = '3429' WHERE id = 'fbd79e2a-8ca6-48d4-a950-fae8b77a230f'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Box Hill', postcode = '3128' WHERE id = 'fcf6ebc4-c45d-4962-8b78-0b1a1e077070'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Mooroolbark', postcode = '3138' WHERE id = 'fcfda9d4-0a97-4905-b477-db4c9ee07df5'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Cranbourne North', postcode = '3977' WHERE id = 'fde03d02-fd04-4343-84d6-d25e2f40f2af'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Point Cook', postcode = '3030' WHERE id = 'fe1a8109-e497-474c-95f9-894e057c1ef6'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'West Footscray', postcode = '3012' WHERE id = 'fe24a86e-4a4e-4544-bcf3-e3747fb4d111'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Brunswick East', postcode = '3057' WHERE id = 'fe621986-b192-47ac-8614-60fc60d9da63'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Fitzroy', postcode = '3065' WHERE id = 'fe94885e-235c-40a9-8c14-bd35e469a377'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Tallangatta', postcode = '3700' WHERE id = 'fe9a8c93-be15-47ee-9132-d25d0365ed49'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Lalor', postcode = '3075' WHERE id = 'fea9d857-c32b-4d44-b7c5-d8f327bfa659'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Airport West', postcode = '3042' WHERE id = 'ff23a7cb-5fe2-428e-9289-41c1b062fff3'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Dunolly', postcode = '3472' WHERE id = 'ff2c8232-bddb-4094-8ade-6e3559e69ccf'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Rosebud', postcode = '3939' WHERE id = 'ff63b116-ea7c-4ac6-a6cf-d57613550094'::uuid AND suburb IS NULL AND postcode IS NULL;
+UPDATE public.stores SET suburb = 'Derrimut', postcode = '3026' WHERE id = 'fff0ddd7-2af8-4f4a-ae10-c1da4d1ce71f'::uuid AND suburb IS NULL AND postcode IS NULL;
