@@ -66,6 +66,7 @@ vi.mock("@/integrations/supabase/client", () => {
 
     builder.select = () => builder;
     builder.order = () => builder;
+    builder.range = () => builder;
     builder.eq = (_c: string, v: any) => {
       eqVal = v;
       return builder;

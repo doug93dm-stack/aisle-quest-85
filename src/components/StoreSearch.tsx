@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchMajorChainStores } from "@/lib/fetchStores";
 import { useAuth } from "@/hooks/useAuth";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -64,16 +65,12 @@ const StoreSearch = ({
   // result rows need address/postcode/latitude/longitude. address and
   // postcode only exist in the live DB once the pending migration
   // adding them to public.stores is applied.
+  // Fetch via fetchMajorChainStores: a plain select is capped at 1,000
+  // rows by PostgREST, which silently dropped every store alphabetically
+  // after "Port Melbourne IGA" — including all Woolworths — from search.
   const { data: stores, isError: isStoresError, refetch: refetchStores } = useQuery({
     queryKey: ["stores"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("stores")
-        .select("id, name, suburb, address, postcode, latitude, longitude, published, created_by, created_at")
-        .order("name");
-      if (error) throw error;
-      return data;
-    },
+    queryFn: fetchMajorChainStores,
   });
 
   // Only stores with a suburb value

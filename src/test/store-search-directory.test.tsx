@@ -19,7 +19,11 @@ vi.mock("@/integrations/supabase/client", () => ({
       if (table === "stores") {
         return {
           select: () => ({
-            order: async () => ({ data: mockState.rows, error: null }),
+            order: () => ({
+              order: () => ({
+                range: async () => ({ data: mockState.rows, error: null }),
+              }),
+            }),
             single: async () => ({ data: { id: "new-store" }, error: null }),
           }),
           insert: (payload: Record<string, unknown>) => {
@@ -160,9 +164,12 @@ describe("store directory search: sorting", () => {
 
 describe("store directory search: 25-result cap", () => {
   it("shows at most 25 results with a 'Showing 25 of N' line", async () => {
+    // Rows must be major-chain names: the directory filter drops
+    // independents before the cap is applied.
+    const chains = ["Woolworths", "Coles", "Aldi", "IGA", "Foodworks"];
     mockState.rows = Array.from({ length: 30 }, (_, i) => ({
       id: `cap-${i}`,
-      name: `Store ${String(i).padStart(2, "0")}`,
+      name: `${chains[i % chains.length]} ${String(i).padStart(2, "0")}`,
       suburb: "Capville",
       address: `${i} Test St`,
       postcode: "3000",

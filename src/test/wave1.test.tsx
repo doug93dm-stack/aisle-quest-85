@@ -20,10 +20,14 @@ vi.mock("@/integrations/supabase/client", () => ({
       if (table === "stores") {
         return {
           select: () => ({
-            order: async () =>
-              mockState.mode === "error"
-                ? { data: null, error: { message: "boom" } }
-                : { data: mockState.rows, error: null },
+            order: () => ({
+              order: () => ({
+                range: async () =>
+                  mockState.mode === "error"
+                    ? { data: null, error: { message: "boom" } }
+                    : { data: mockState.rows, error: null },
+              }),
+            }),
             single: async () => ({ data: { id: "new-store" }, error: null }),
           }),
           insert: (payload: Record<string, unknown>) => {

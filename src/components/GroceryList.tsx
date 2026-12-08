@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, Component, type ReactNode, type ErrorInfo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchMajorChainStores } from "@/lib/fetchStores";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Plus, Play, ShoppingCart, Trash2, Check, Map, LogOut, AlertTriangle, Users, HelpCircle, MoreVertical, ArrowRightLeft, MapPin } from "lucide-react";
@@ -154,14 +155,10 @@ const GroceryList = () => {
 
   const { data: stores, isError: storesError, refetch: refetchStores } = useQuery({
     queryKey: ["stores"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("stores")
-        .select("id, name, suburb, address, postcode, latitude, longitude, published, created_by, created_at")
-        .order("name");
-      if (error) throw error;
-      return data;
-    },
+    // fetchMajorChainStores pages past PostgREST's 1,000-row cap; a plain
+    // select silently dropped every store alphabetically after "Port
+    // Melbourne IGA", including all Woolworths.
+    queryFn: fetchMajorChainStores,
   });
 
   const { data: aisleMap, isError: aisleMapError, refetch: refetchAisleMap } = useQuery({
