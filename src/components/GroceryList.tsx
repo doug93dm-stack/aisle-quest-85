@@ -155,7 +155,10 @@ const GroceryList = () => {
   const { data: stores, isError: storesError, refetch: refetchStores } = useQuery({
     queryKey: ["stores"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("stores").select("*").order("name");
+      const { data, error } = await supabase
+        .from("stores")
+        .select("id, name, suburb, address, postcode, latitude, longitude, published, created_by, created_at")
+        .order("name");
       if (error) throw error;
       return data;
     },

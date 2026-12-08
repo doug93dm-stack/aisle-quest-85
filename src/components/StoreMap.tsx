@@ -74,7 +74,11 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
   const { data: storeData } = useQuery({
     queryKey: ["store-detail", storeId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("stores").select("*").eq("id", storeId).single();
+      const { data, error } = await supabase
+        .from("stores")
+        .select("id, name, suburb, address, postcode, latitude, longitude, published, created_by, created_at")
+        .eq("id", storeId)
+        .single();
       if (error) throw error;
       return data;
     },

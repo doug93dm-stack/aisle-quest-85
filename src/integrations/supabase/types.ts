@@ -258,32 +258,42 @@ export type Database = {
       }
       stores: {
         Row: {
+          // address/postcode mirror the pending migration adding
+          // `address text` and `postcode text` (both nullable) to
+          // public.stores; the live DB only has these columns once
+          // that migration is applied.
+          address: string | null
           created_at: string
           created_by: string | null
           id: string
           latitude: number | null
           longitude: number | null
           name: string
+          postcode: string | null
           published: boolean
           suburb: string | null
         }
         Insert: {
+          address?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           latitude?: number | null
           longitude?: number | null
           name: string
+          postcode?: string | null
           published?: boolean
           suburb?: string | null
         }
         Update: {
+          address?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           latitude?: number | null
           longitude?: number | null
           name?: string
+          postcode?: string | null
           published?: boolean
           suburb?: string | null
         }

@@ -95,10 +95,10 @@ beforeEach(() => {
 });
 
 describe("P1-10: search placeholder copy", () => {
-  it("does not promise postcode search; matches name/suburb search", async () => {
+  it("promises name/suburb/postcode search, matching what search actually does", async () => {
     renderStoreSearch();
-    const input = await screen.findByPlaceholderText(/Search by store name or suburb/);
-    expect(input.getAttribute("placeholder")).not.toMatch(/postcode/i);
+    const input = await screen.findByPlaceholderText(/Search by store name, suburb or postcode/);
+    expect(input.getAttribute("placeholder")).toMatch(/postcode/i);
     expect(input.getAttribute("placeholder")).toMatch(/Woolworths Rowville/);
   });
 });
@@ -107,9 +107,9 @@ describe("P1-4: search help is a tap-to-open Popover, not a hover Tooltip", () =
   it("opens the help content on click (touch-friendly)", async () => {
     renderStoreSearch();
     // Help content is not visible until the trigger is tapped/clicked.
-    expect(screen.queryByText(/Search by store name and suburb/)).toBeNull();
+    expect(screen.queryByText(/Search by store name, suburb or postcode/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Need help searching\?/ }));
-    expect(await screen.findByText(/Search by store name and suburb/)).toBeInTheDocument();
+    expect(await screen.findByText(/Search by store name, suburb or postcode/)).toBeInTheDocument();
   });
 });
 
@@ -126,7 +126,7 @@ describe("P1-11: store search query error state", () => {
     // Retry with a healthy backend recovers and shows results.
     mockState.mode = "ok";
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    const input = screen.getByPlaceholderText(/Search by store name or suburb/);
+    const input = screen.getByPlaceholderText(/Search by store name, suburb or postcode/);
     fireEvent.change(input, { target: { value: "Woolworths" } });
     await waitFor(() => {
       expect(screen.queryByRole("alert")).toBeNull();
@@ -144,7 +144,7 @@ describe("P1-9: create-store persists GPS coords", () => {
     await screen.findByText("Rowville");
 
     // Search for something with no match, then open the create modal.
-    const input = screen.getByPlaceholderText(/Search by store name or suburb/);
+    const input = screen.getByPlaceholderText(/Search by store name, suburb or postcode/);
     fireEvent.change(input, { target: { value: "Zzznope" } });
     fireEvent.click(await screen.findByRole("button", { name: /Create New Store/ }));
 

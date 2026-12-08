@@ -60,10 +60,17 @@ const StoreSearch = ({
   const [newStoreAddress, setNewStoreAddress] = useState("");
   const [creating, setCreating] = useState(false);
 
+  // Explicit column list (not "*"): search, distance sorting and the
+  // result rows need address/postcode/latitude/longitude. address and
+  // postcode only exist in the live DB once the pending migration
+  // adding them to public.stores is applied.
   const { data: stores, isError: isStoresError, refetch: refetchStores } = useQuery({
     queryKey: ["stores"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("stores").select("*").order("name");
+      const { data, error } = await supabase
+        .from("stores")
+        .select("id, name, suburb, address, postcode, latitude, longitude, published, created_by, created_at")
+        .order("name");
       if (error) throw error;
       return data;
     },
@@ -93,14 +100,19 @@ const StoreSearch = ({
     if (!parsedSearch) return [];
     const { retailer, suburb } = parsedSearch;
     const r = retailer.toLowerCase();
-    const s = suburb.toLowerCase();
+    // Every remaining token must match the store's name, suburb or
+    // postcode, so "Woolworths 3121" and "Rowville 3121" both work.
+    const tokens = suburb.toLowerCase().split(/\s+/).filter(Boolean);
 
     return storesWithSuburb.filter((store) => {
       const storeName = (store.name || "").toLowerCase();
       const storeSuburb = (store.suburb || "").toLowerCase();
+      const storePostcode = (store.postcode || "").toLowerCase();
       const retailerOk = r ? storeName.includes(r) : true;
-      const suburbOk = s ? storeSuburb.includes(s) || storeName.includes(s) : true;
-      return retailerOk && suburbOk;
+      const tokensOk = tokens.every(
+        (t) => storeName.includes(t) || storeSuburb.includes(t) || storePostcode.includes(t)
+      );
+      return retailerOk && tokensOk;
     });
   }, [storesWithSuburb, parsedSearch]);
 
@@ -133,16 +145,17 @@ const StoreSearch = ({
     setCreating(true);
     const name = titleCase(newStoreName);
     const suburb = titleCase(newStoreSuburb);
-    // P1-9: persist GPS coords when we have them (captured via "Use my
-    // current location" — only accurate if the user is at the store when
-    // creating it). There is no `address` column on the stores table
-    // (verified in supabase/migrations + types.ts), so the optional
-    // address field cannot be stored and is intentionally not sent.
+    // Persist the optional address the form collects, plus GPS coords
+    // when we have them (captured via "Use my current location" —
+    // only accurate if the user is at the store when creating it).
+    // address only exists in the live DB once the pending migration
+    // adding it to public.stores is applied.
     const { data, error } = await supabase
       .from("stores")
       .insert({
         name,
         suburb,
+        address: newStoreAddress.trim() || null,
         created_by: user.id,
         latitude: userCoords?.lat ?? null,
         longitude: userCoords?.lng ?? null,
@@ -197,22 +210,31 @@ const StoreSearch = ({
   const isGeolocationMode = searchQuery.trim().length === 0 && locationDetected;
   const baseResults = isGeolocationMode ? storesWithSuburb : filteredStores;
 
+  const MAX_RESULTS = 25;
+
   const resultsToShow = useMemo(() => {
-    if (!userCoords) return baseResults.map((s) => ({ ...s, distanceKm: null as number | null }));
     const withDistance = baseResults.map((s) => {
-      const lat = (s as any).latitude as number | null;
-      const lng = (s as any).longitude as number | null;
-      const distanceKm = typeof lat === "number" && typeof lng === "number" ? haversineKm(userCoords.lat, userCoords.lng, lat, lng) : null;
+      const distanceKm =
+        userCoords && typeof s.latitude === "number" && typeof s.longitude === "number"
+          ? haversineKm(userCoords.lat, userCoords.lng, s.latitude, s.longitude)
+          : null;
       return { ...s, distanceKm };
     });
-    const sorted = withDistance.sort((a, b) => {
-      if (a.distanceKm == null && b.distanceKm == null) return 0;
-      if (a.distanceKm == null) return 1;
-      if (b.distanceKm == null) return -1;
-      return a.distanceKm - b.distanceKm;
+    const sorted = [...withDistance].sort((a, b) => {
+      if (userCoords) {
+        // Closest first; stores without coords fall back to name order
+        // after the ones with a distance.
+        if (a.distanceKm == null && b.distanceKm == null) {
+          return (a.name || "").localeCompare(b.name || "");
+        }
+        if (a.distanceKm == null) return 1;
+        if (b.distanceKm == null) return -1;
+        return a.distanceKm - b.distanceKm;
+      }
+      return (a.name || "").localeCompare(b.name || "");
     });
-    return isGeolocationMode ? sorted.slice(0, 5) : sorted;
-  }, [baseResults, userCoords, isGeolocationMode]);
+    return { results: sorted.slice(0, MAX_RESULTS), total: sorted.length };
+  }, [baseResults, userCoords]);
 
   const selectedStore = stores?.find((s) => s.id === selectedStoreId);
 
@@ -281,7 +303,7 @@ const StoreSearch = ({
               setSearchQuery(e.target.value);
               if (e.target.value.trim().length > 0) setLocationDetected(false);
             }}
-            placeholder="Search by store name or suburb — e.g. Woolworths Rowville"
+            placeholder="Search by store name, suburb or postcode — e.g. Woolworths Rowville or 3121"
             className="h-11 bg-background pl-9 pr-9"
           />
           {searchQuery.length > 0 && (
@@ -299,7 +321,7 @@ const StoreSearch = ({
         {/* Search help — Popover, not Tooltip: hover tooltips never open
             on touch devices, and this is the main way in-store users get
             help. Copy matches what search actually does (store name /
-            suburb); there is no postcode search. */}
+            suburb / postcode). */}
         <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
           <Popover>
             <PopoverTrigger asChild>
@@ -309,7 +331,7 @@ const StoreSearch = ({
               </button>
             </PopoverTrigger>
             <PopoverContent side="bottom" align="start" className="max-w-xs text-xs">
-              Search by store name and suburb — e.g. Woolworths Rowville.
+              Search by store name, suburb or postcode — e.g. Woolworths Rowville, or 3121 on its own.
             </PopoverContent>
           </Popover>
         </div>
@@ -330,9 +352,14 @@ const StoreSearch = ({
         {/* Results — only when typing or after geolocation (and not on error) */}
         {showResults && !isStoresError && (
           <div className="mt-4 space-y-2">
-            {resultsToShow.length > 0 ? (
+            {resultsToShow.results.length > 0 ? (
               <>
-                {resultsToShow.map((store) => {
+                {resultsToShow.total > MAX_RESULTS && (
+                  <p className="text-xs text-muted-foreground">
+                    Showing {MAX_RESULTS} of {resultsToShow.total} stores — refine your search to narrow it down.
+                  </p>
+                )}
+                {resultsToShow.results.map((store) => {
                   const isSelected = store.id === selectedStoreId;
                   return (
                     <button
@@ -350,6 +377,7 @@ const StoreSearch = ({
                         <span className="flex items-center gap-1 truncate text-sm text-muted-foreground">
                           <MapPin className="h-3 w-3 shrink-0" />
                           {store.suburb}
+                          {store.postcode ? ` ${store.postcode}` : ""}
                           {typeof store.distanceKm === "number" && (
                             <span className="ml-1 text-xs text-muted-foreground/80">
                               · {store.distanceKm < 1
@@ -358,6 +386,9 @@ const StoreSearch = ({
                             </span>
                           )}
                         </span>
+                        {store.address && (
+                          <span className="truncate text-xs text-muted-foreground">{store.address}</span>
+                        )}
                       </div>
                       {isSelected && <Check className="h-4 w-4 shrink-0 text-primary" />}
                     </button>
