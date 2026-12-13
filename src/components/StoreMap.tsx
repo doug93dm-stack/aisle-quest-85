@@ -50,6 +50,14 @@ type InteractionMode = null | { type: "drag"; aisleNum: number; offsetX: number;
 
 const draftStorageKey = (storeId: string) => `storemap-draft-${storeId}`;
 
+// Template rows that exist only so an aisle box renders before anyone
+// has mapped real products into it. They are not items and must never
+// be counted or listed as such.
+const PLACEHOLDER_ITEM_RE = /^\(unmapped\s*[-–—]\s*aisle\s*\d+\)$/i;
+export const isPlaceholderAisleItem = (name: string) =>
+  PLACEHOLDER_ITEM_RE.test(name.trim()) ||
+  name.trim().toLowerCase() === "(produce zone)";
+
 const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItemCounts }: StoreMapProps) => {
   const queryClient = useQueryClient();
   const [selectedAisle, setSelectedAisle] = useState<{ number: number; items: string[] } | null>(null);
@@ -109,9 +117,12 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
     },
   });
 
+  // Aisle numbers come from every row (placeholder rows included, so
+  // unmapped aisles still render), but each aisle's item list holds
+  // only real mapped products.
   const aisles = (aisleMap ?? []).reduce<Record<number, string[]>>((acc, item) => {
     if (!acc[item.aisle_number]) acc[item.aisle_number] = [];
-    acc[item.aisle_number].push(item.item_name);
+    if (!isPlaceholderAisleItem(item.item_name)) acc[item.aisle_number].push(item.item_name);
     return acc;
   }, {});
 
@@ -719,7 +730,7 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
               key={aisle.number}
               role="button"
               tabIndex={editMode ? -1 : 0}
-              aria-label={aisle.number === 0 ? `Produce, ${aisle.items.length} items` : `Aisle ${aisle.number}, ${aisle.items.length} items`}
+              aria-label={aisle.number === 0 ? `Produce, ${aisle.items.length} item${aisle.items.length === 1 ? "" : "s"}` : `Aisle ${aisle.number}, ${aisle.items.length} item${aisle.items.length === 1 ? "" : "s"}`}
               onPointerDown={(e) => handlePointerDown(aisle.number, "drag", e)}
               onClick={() => {
                 if (!editMode && !interaction) setSelectedAisle(aisle);
@@ -766,8 +777,8 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
                         <ClipboardList style={{ width: subFontSize, height: subFontSize }} className="text-primary" />
                         <span className="font-semibold text-primary" style={{ fontSize: subFontSize }}>{counts.remaining}</span>
                       </div>
-                    ) : !isShort && !isTiny ? (
-                      <div className="text-muted-foreground" style={{ fontSize: subFontSize }}>{aisle.items.length} items</div>
+                    ) : !isShort && !isTiny && aisle.items.length > 0 ? (
+                      <div className="text-muted-foreground" style={{ fontSize: subFontSize }}>{aisle.items.length} item{aisle.items.length === 1 ? "" : "s"}</div>
                     ) : null}
                   </div>
                 );
@@ -875,9 +886,13 @@ const StoreMap = ({ storeId, storeName, isOwner = false, activeAisles, aisleItem
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Package className="h-5 w-5 text-primary" />
-              Aisle {selectedAisle?.number}
+              {selectedAisle?.number === 0 ? "Produce" : `Aisle ${selectedAisle?.number}`}
             </DialogTitle>
-            <DialogDescription>{selectedAisle?.items.length} items in this aisle</DialogDescription>
+            <DialogDescription>
+              {!selectedAisle || selectedAisle.items.length === 0
+                ? "No items in this aisle yet"
+                : `${selectedAisle.items.length} item${selectedAisle.items.length === 1 ? "" : "s"} in this aisle`}
+            </DialogDescription>
           </DialogHeader>
           <div className="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
             {selectedAisle?.items.map((item) => (

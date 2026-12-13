@@ -36,6 +36,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useFamily } from "@/hooks/useFamily";
 import { toast } from "sonner";
 import StoreSearch from "@/components/StoreSearch";
+import StoreChips, { type StoreChip } from "@/components/StoreChips";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import StoreMap from "@/components/StoreMap";
 import ShopMode from "@/components/ShopMode";
@@ -92,6 +93,32 @@ export function filterItemsBySearch<T extends { name: string }>(list: T[], query
   return list.filter((i) => i.name.toLowerCase().includes(q));
 }
 
+// The list view: every store grouped, unassigned items only, or one
+// store (its id). Items are fetched once for all stores and filtered
+// client-side, so switching views never hides items behind a refetch.
+export type ListView = "all" | "none" | (string & {});
+
+interface RecentStore {
+  id: string;
+  name?: string;
+  suburb?: string | null;
+}
+
+const RECENT_STORES_KEY = "shopmap-recent-stores";
+const MAX_RECENT_STORES = 4;
+
+function loadRecentStores(): RecentStore[] {
+  try {
+    const raw = localStorage.getItem(RECENT_STORES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((s) => s && typeof s.id === "string").slice(0, MAX_RECENT_STORES)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 const GroceryList = () => {
   const { signOut, user } = useAuth();
   const { familyId } = useFamily();
@@ -101,7 +128,10 @@ const GroceryList = () => {
   const [activeTab, setActiveTab] = useState("list");
   const storeSearchRef = useRef<HTMLDivElement>(null);
   const { open: tutorialOpen, setOpen: setTutorialOpen } = useTutorial();
-  const [showAllStores, setShowAllStores] = useState(false);
+  const [view, setView] = useState<ListView>("all");
+  const [recentStores, setRecentStores] = useState<RecentStore[]>(loadRecentStores);
+  const [storeSearchOpen, setStoreSearchOpen] = useState(false);
+  const [aislePromptSuppressed, setAislePromptSuppressed] = useState(false);
   const [unmappedItem, setUnmappedItem] = useState<{ id: string; name: string; storeId: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
@@ -109,8 +139,9 @@ const GroceryList = () => {
   const [shopMode, setShopMode] = useState(false);
 
   // Shared key for the items query, so optimistic updates touch the
-  // exact cache entry the list renders from.
-  const itemsQueryKey = ["shopping-items", familyId, selectedStoreId, user?.id, showAllStores] as const;
+  // exact cache entry the list renders from. All stores are fetched in
+  // one query; the store view is a client-side filter (see `view`).
+  const itemsQueryKey = ["shopping-items", familyId, user?.id] as const;
 
   // Fetch shopping items from DB scoped to family or personal
   const { data: items = [], isError: itemsError, refetch: refetchItems } = useQuery({
@@ -128,9 +159,6 @@ const GroceryList = () => {
         query = query.is("family_id", null).eq("added_by", user.id);
       }
 
-      if (selectedStoreId && !showAllStores) {
-        query = query.eq("store_id", selectedStoreId);
-      }
       const { data, error } = await query;
       if (error) throw error;
       return (data ?? []) as ShoppingItem[];
@@ -152,7 +180,7 @@ const GroceryList = () => {
       )
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [familyId, selectedStoreId, user?.id, queryClient]);
+  }, [familyId, user?.id, queryClient]);
 
   const { data: stores, isError: storesError, refetch: refetchStores } = useQuery({
     queryKey: ["stores"],
@@ -241,16 +269,59 @@ const GroceryList = () => {
     }
   }, [selectedStoreId, aisleMap]);
 
-  const handleStoreChange = (storeId: string) => {
-    setSelectedStoreId(storeId);
+  // Remember recently used stores so they stay one tap away as chips,
+  // even when they currently have no items.
+  const rememberStore = (storeId: string) => {
+    if (!storeId) return;
+    setRecentStores((prev) => {
+      if (prev[0]?.id === storeId) return prev;
+      const found = stores?.find((s) => s.id === storeId);
+      const entry: RecentStore = found
+        ? { id: found.id, name: found.name, suburb: found.suburb }
+        : prev.find((s) => s.id === storeId) ?? { id: storeId };
+      const next = [entry, ...prev.filter((s) => s.id !== storeId)].slice(0, MAX_RECENT_STORES);
+      try {
+        localStorage.setItem(RECENT_STORES_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   };
+
+  // Switch the list view. A store view also sets the store context used
+  // for adding items, aisle lookup and the Map tab; "all"/"none" clear it.
+  const selectView = (next: ListView) => {
+    setView(next);
+    if (next === "all" || next === "none") {
+      setSelectedStoreId("");
+    } else {
+      setSelectedStoreId(next);
+      rememberStore(next);
+    }
+  };
+
+  const handleStoreChange = (storeId: string) => {
+    setStoreSearchOpen(false);
+    selectView(storeId || "all");
+  };
+
+  // A store picked on the Map tab (or before the stores list loaded)
+  // still lands in recents once we can name it.
+  useEffect(() => {
+    if (selectedStoreId && stores?.some((s) => s.id === selectedStoreId)) {
+      rememberStore(selectedStoreId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedStoreId, stores]);
 
   const addItem = async () => {
     const name = inputValue.trim();
     if (!name) return;
     if (!user) return;
 
-    if (items.some((i) => i.name.toLowerCase() === name.toLowerCase() && !i.checked)) {
+    // Duplicates are per store: "milk" at Aldi and "milk" at
+    // Woolworths are two different shopping trips, both allowed.
+    const targetStoreId = selectedStoreId || null;
+    if (items.some((i) => i.name.toLowerCase() === name.toLowerCase() && !i.checked && i.store_id === targetStoreId)) {
       toast.error("Item already on your list");
       return;
     }
@@ -274,7 +345,8 @@ const GroceryList = () => {
     }).select("id").single();
     if (error) { toast.error("Failed to add item"); return; }
     setInputValue("");
-    if (aisle === null && selectedStoreId && inserted) {
+    await queryClient.invalidateQueries({ queryKey: ["shopping-items"] });
+    if (aisle === null && selectedStoreId && inserted && !aislePromptSuppressed) {
       setUnmappedItem({ id: inserted.id, name, storeId: selectedStoreId });
     }
   };
@@ -298,6 +370,97 @@ const GroceryList = () => {
     toast.success(`Mapped "${unmappedItem.name}" to aisle ${aisleNumber}`);
     setUnmappedItem(null);
   };
+
+  // ---- Derived view data -------------------------------------------------
+  // Items are fetched for all stores; everything below is client-side.
+  const selectedStore = stores?.find((s) => s.id === selectedStoreId);
+  const selectedStoreName = selectedStore
+    ? selectedStore.suburb
+      ? `${selectedStore.name} - ${selectedStore.suburb}`
+      : selectedStore.name
+    : undefined;
+
+  const storeDisplayName = (storeId: string) => {
+    const s = stores?.find((x) => x.id === storeId);
+    if (s) return s.suburb ? `${s.name} - ${s.suburb}` : s.name;
+    const recent = recentStores.find((r) => r.id === storeId);
+    if (recent?.name) return recent.suburb ? `${recent.name} - ${recent.suburb}` : recent.name;
+    return "Unknown store";
+  };
+  const chipLabel = (storeId: string) => {
+    const s = stores?.find((x) => x.id === storeId);
+    if (s) return s.suburb ? `${s.name} ${s.suburb}` : s.name;
+    const recent = recentStores.find((r) => r.id === storeId);
+    if (recent?.name) return recent.suburb ? `${recent.name} ${recent.suburb}` : recent.name;
+    return "Unknown store";
+  };
+
+  // Item counts per group: store id, or "none" for unassigned.
+  const groupCounts = items.reduce<Record<string, number>>((acc, item) => {
+    const key = item.store_id ?? "none";
+    acc[key] = (acc[key] ?? 0) + 1;
+    return acc;
+  }, {});
+  const groupsWithItems = Object.keys(groupCounts).filter((k) => groupCounts[k] > 0);
+  const storesWithItems = groupsWithItems
+    .filter((k) => k !== "none")
+    .sort((a, b) => groupCounts[b] - groupCounts[a] || chipLabel(a).localeCompare(chipLabel(b)));
+
+  const chips: StoreChip[] = [
+    { key: "all", label: "All stores", count: items.length },
+    ...storesWithItems.map((id) => ({ key: id, label: chipLabel(id), count: groupCounts[id] })),
+    ...(groupCounts["none"]
+      ? [{ key: "none", label: "No store", count: groupCounts["none"] }]
+      : []),
+    // Recently used stores with no items yet stay one tap away.
+    ...recentStores
+      .filter((r) => !groupCounts[r.id])
+      .slice(0, MAX_RECENT_STORES)
+      .map((r) => ({ key: r.id, label: chipLabel(r.id), count: 0 })),
+  ];
+
+  const viewItems =
+    view === "all"
+      ? items
+      : items.filter((i) => (i.store_id ?? "none") === view);
+  const checkedInView = viewItems.filter((i) => i.checked);
+
+  // Groups outside the current view, so single-store view can point at
+  // them instead of silently hiding their items.
+  const otherGroups =
+    view === "all"
+      ? []
+      : groupsWithItems
+          .filter((k) => k !== view)
+          .sort((a, b) => groupCounts[b] - groupCounts[a])
+          .map((key) => ({
+            key,
+            count: groupCounts[key],
+            label:
+              key === "none"
+                ? `${groupCounts[key]} item${groupCounts[key] === 1 ? "" : "s"} with no store`
+                : `${groupCounts[key]} item${groupCounts[key] === 1 ? "" : "s"} at ${storeDisplayName(key)}`,
+          }));
+
+  const viewScopeLabel =
+    view === "all"
+      ? "across all stores"
+      : view === "none"
+        ? "with no store"
+        : `for ${selectedStoreName ?? storeDisplayName(view)}`;
+  const viewName =
+    view === "all"
+      ? "All stores"
+      : view === "none"
+        ? "No store"
+        : (selectedStoreName ?? storeDisplayName(view));
+
+  // Overall shop progress is only meaningful when more than one group
+  // has items and we're looking at just one of them.
+  const overallProgress =
+    view !== "all" && groupsWithItems.length > 1
+      ? { picked: items.filter((i) => i.checked).length, total: items.length }
+      : null;
 
   const toggleItem = async (id: string) => {
     const item = items.find((i) => i.id === id);
@@ -340,14 +503,17 @@ const GroceryList = () => {
     }
   };
 
+  // Clears checked items in the current view only (one store, no
+  // store, or everywhere in the All stores view).
   const clearChecked = async () => {
-    const checkedIds = items.filter((i) => i.checked).map((i) => i.id);
+    const checkedIds = checkedInView.map((i) => i.id);
     if (checkedIds.length === 0) return;
     // Optimistic update: drop checked rows immediately, roll back on error.
     await queryClient.cancelQueries({ queryKey: itemsQueryKey });
     const previous = queryClient.getQueryData<ShoppingItem[]>(itemsQueryKey);
+    const idSet = new Set(checkedIds);
     queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, (old) =>
-      old?.filter((i) => !i.checked)
+      old?.filter((i) => !idSet.has(i.id))
     );
     try {
       const { error } = await supabase.from("shopping_items").delete().in("id", checkedIds);
@@ -361,16 +527,18 @@ const GroceryList = () => {
     }
   };
 
-  // Deletes every item in the current view (same scope as the list on
-  // screen: one store's items when a store filter is active, otherwise
-  // the whole list), checked or not.
+  // Deletes every item in the current view (one store, no store, or
+  // the whole list in the All stores view), checked or not.
   const clearAllItems = async () => {
-    const allIds = items.map((i) => i.id);
+    const allIds = viewItems.map((i) => i.id);
     if (allIds.length === 0) return;
-    // Optimistic update: empty the list immediately, roll back on error.
+    // Optimistic update: drop the view's rows immediately, roll back on error.
     await queryClient.cancelQueries({ queryKey: itemsQueryKey });
     const previous = queryClient.getQueryData<ShoppingItem[]>(itemsQueryKey);
-    queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, []);
+    const idSet = new Set(allIds);
+    queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, (old) =>
+      old?.filter((i) => !idSet.has(i.id))
+    );
     try {
       const { error } = await supabase.from("shopping_items").delete().in("id", allIds);
       if (error) throw error;
@@ -428,7 +596,7 @@ const GroceryList = () => {
   };
 
   // Sort: unchecked first, then checked; by aisle within each group.
-  const sortedItems = sortItemsCheckedLast(items);
+  const sortedItems = sortItemsCheckedLast(viewItems);
   const visibleItems = filterItemsBySearch(sortedItems, searchQuery);
   const uncheckedItems = visibleItems.filter((i) => !i.checked);
   const checkedItems = visibleItems.filter((i) => i.checked);
@@ -446,13 +614,6 @@ const GroceryList = () => {
     return numA - numB;
   });
 
-  const selectedStore = stores?.find((s) => s.id === selectedStoreId);
-  const selectedStoreName = selectedStore
-    ? selectedStore.suburb
-      ? `${selectedStore.name} - ${selectedStore.suburb}`
-      : selectedStore.name
-    : undefined;
-
   // Group unchecked items by store for the "All stores" view
   const itemsByStore = uncheckedItems.reduce<Record<string, ShoppingItem[]>>((acc, item) => {
     const key = item.store_id ?? "__unassigned__";
@@ -461,16 +622,15 @@ const GroceryList = () => {
     return acc;
   }, {});
   const storeGroups = Object.entries(itemsByStore).sort(([a], [b]) => {
-    if (a === selectedStoreId) return -1;
-    if (b === selectedStoreId) return 1;
-    return 0;
+    // Unassigned last; otherwise biggest group first.
+    if (a === "__unassigned__") return 1;
+    if (b === "__unassigned__") return -1;
+    return itemsByStore[b].length - itemsByStore[a].length;
   });
 
   const storeLabel = (storeId: string) => {
     if (storeId === "__unassigned__") return "No store assigned";
-    const s = stores?.find((x) => x.id === storeId);
-    if (!s) return "Unknown store";
-    return s.suburb ? `${s.name} — ${s.suburb}` : s.name;
+    return storeDisplayName(storeId);
   };
 
   const renderItemRow = (item: ShoppingItem) => {
@@ -524,14 +684,36 @@ const GroceryList = () => {
   };
 
 
-  const renderStoreMap = (owner: boolean) => (
+  // Tappable pointers to items outside the current view, so switching
+  // stores never makes items silently disappear.
+  const renderOtherGroups = () =>
+    otherGroups.length > 0 ? (
+      <div className="space-y-2">
+        {otherGroups.map((group) => (
+          <button
+            key={group.key}
+            type="button"
+            onClick={() => selectView(group.key)}
+            className="flex w-full items-center justify-between rounded-lg border border-border bg-card px-3 py-2.5 text-left text-sm transition-colors hover:bg-secondary"
+          >
+            <span className="text-foreground">{group.label}</span>
+            <span className="text-xs font-medium text-primary">View</span>
+          </button>
+        ))}
+      </div>
+    ) : null;
+
+  const renderStoreMap = (owner: boolean) => {
+    // Map counts/highlights only ever describe this store's items.
+    const storeItems = items.filter((i) => i.store_id === selectedStoreId);
+    return (
     <MapErrorBoundary onReset={() => queryClient.invalidateQueries({ queryKey: ["aisle-map", selectedStoreId] })}>
       <StoreMap
         storeId={selectedStoreId}
         storeName={selectedStoreName ?? ""}
         isOwner={owner}
-        activeAisles={new Set(uncheckedItems.filter(i => i.aisle !== null).map(i => i.aisle as number))}
-        aisleItemCounts={items.reduce<Record<number, { total: number; remaining: number }>>((acc, item) => {
+        activeAisles={new Set(storeItems.filter(i => !i.checked && i.aisle !== null).map(i => i.aisle as number))}
+        aisleItemCounts={storeItems.reduce<Record<number, { total: number; remaining: number }>>((acc, item) => {
           if (item.aisle === null) return acc;
           if (!acc[item.aisle]) acc[item.aisle] = { total: 0, remaining: 0 };
           acc[item.aisle].total++;
@@ -540,7 +722,8 @@ const GroceryList = () => {
         }, {})}
       />
     </MapErrorBoundary>
-  );
+    );
+  };
 
   return (
     <div className="min-h-screen bg-background px-4 py-8">
@@ -581,26 +764,16 @@ const GroceryList = () => {
           </div>
         )}
 
-        {/* Show selected store badge on the list, if any */}
-        {selectedStoreId && selectedStoreName && (
-          <div className="mb-4 flex items-center justify-between rounded-lg bg-primary/10 px-3 py-2 text-sm">
-            <span className="font-medium text-foreground truncate">{selectedStoreName}</span>
-            <button
-              onClick={() => setSelectedStoreId("")}
-              className="ml-2 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-              aria-label="Change store"
-            >
-              Change
-            </button>
-          </div>
-        )}
-
-        {/* Shop mode replaces the tab area; the header and store badge stay. */}
+        {/* Shop mode replaces the tab area; the header stays. */}
         {shopMode ? (
           <ShopMode
             items={sortedItems}
-            storeName={selectedStoreName}
-            map={selectedStoreId ? renderStoreMap(false) : null}
+            storeName={view === "none" ? "No store" : selectedStoreName}
+            map={view !== "all" && view !== "none" && selectedStoreId ? renderStoreMap(false) : null}
+            chips={chips}
+            selectedView={view}
+            onSelectView={selectView}
+            overall={overallProgress}
             onToggle={toggleItem}
             onClearChecked={clearChecked}
             onExit={() => setShopMode(false)}
@@ -678,11 +851,30 @@ const GroceryList = () => {
               Start shopping
             </Button>
 
-            {/* Clear the whole list (current view) in one go */}
-            {items.length > 0 && (
+            {/* Store filter chips: every store with items, recents, and
+                a way to pick a new store without leaving the list. */}
+            <div className="mb-4">
+              <StoreChips
+                chips={chips}
+                selectedKey={view}
+                onSelect={selectView}
+                onAddStore={() => setStoreSearchOpen((open) => !open)}
+              />
+            </div>
+
+            {storeSearchOpen && (
+              <div className="mb-4">
+                <StoreSearch selectedStoreId={selectedStoreId} onStoreSelect={handleStoreChange} />
+              </div>
+            )}
+
+            {/* Item count for the current view + clear it in one go */}
+            {viewItems.length > 0 && (
               <div className="mb-4 flex items-center justify-between">
                 <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  {items.length} item{items.length === 1 ? "" : "s"}
+                  {searchQuery.trim()
+                    ? `${visibleItems.length} of ${viewItems.length} items`
+                    : `${viewItems.length} item${viewItems.length === 1 ? "" : "s"}`}
                 </span>
                 <Button
                   variant="outline"
@@ -712,6 +904,26 @@ const GroceryList = () => {
                 <p className="text-sm text-muted-foreground">Your list is empty</p>
                 <p className="text-xs text-muted-foreground/60">Try adding "milk", "bread", or "bananas" — pick a store later when you're ready to shop</p>
               </div>
+            ) : viewItems.length === 0 ? (
+              // This view is empty but items exist elsewhere — say so,
+              // instead of pretending the whole list is empty.
+              <div className="space-y-4">
+                <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
+                  <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
+                  <p className="text-sm text-muted-foreground">
+                    {view === "none"
+                      ? "No items with no store yet"
+                      : `No items for ${viewName} yet`}
+                  </p>
+                  <p className="mb-4 text-xs text-muted-foreground/60">
+                    You have {items.length} item{items.length === 1 ? "" : "s"} elsewhere on your list.
+                  </p>
+                  <Button variant="outline" size="sm" onClick={() => selectView("all")}>
+                    View all stores
+                  </Button>
+                </div>
+                {renderOtherGroups()}
+              </div>
             ) : (
               <div className="space-y-4">
                 {/* Aisle info failed to load */}
@@ -725,31 +937,16 @@ const GroceryList = () => {
                 )}
 
                 {/* Search matched nothing */}
-                {items.length > 0 && visibleItems.length === 0 && (
+                {visibleItems.length === 0 && (
                   <p className="py-4 text-center text-sm text-muted-foreground">
                     No items match &ldquo;{searchQuery}&rdquo;
                   </p>
                 )}
 
-                {/* Scope toggle: active store vs all stores */}
-                {selectedStoreId && (
-                  <div className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2">
-                    <div className="flex flex-col">
-                      <span className="text-xs text-muted-foreground">Showing</span>
-                      <span className="text-sm font-semibold text-foreground">
-                        {showAllStores ? "All stores" : selectedStoreName}
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => setShowAllStores((v) => !v)}
-                      className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary"
-                    >
-                      {showAllStores ? "Show this store" : "Show all stores"}
-                    </button>
-                  </div>
-                )}
+                {/* Items in other stores stay visible as pointers */}
+                {renderOtherGroups()}
 
-                {showAllStores ? (
+                {view === "all" ? (
                   // Group by store, then aisle
                   storeGroups.map(([storeId, storeItems]) => {
                     const groupedByAisle = storeItems.reduce<Record<string, ShoppingItem[]>>((acc, it) => {
@@ -787,11 +984,6 @@ const GroceryList = () => {
                   })
                 ) : (
                   <>
-                    {selectedStoreName && (
-                      <p className="text-xs text-muted-foreground">
-                        Shopping at <span className="font-semibold text-foreground">{selectedStoreName}</span>
-                      </p>
-                    )}
                     {sortedGroups.map(([aisle, groupItems]) => (
                       <div key={aisle}>
                         <div className="mb-2 flex items-center gap-2">
@@ -895,9 +1087,19 @@ const GroceryList = () => {
               ))}
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
             <Button variant="ghost" onClick={() => setUnmappedItem(null)}>
               Skip
+            </Button>
+            <Button
+              variant="ghost"
+              className="text-muted-foreground"
+              onClick={() => {
+                setAislePromptSuppressed(true);
+                setUnmappedItem(null);
+              }}
+            >
+              Don&apos;t ask again
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -908,13 +1110,13 @@ const GroceryList = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Clear checked items?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will delete {checkedItems.length} checked item{checkedItems.length === 1 ? "" : "s"} from your list. This can&apos;t be undone.
+              This will delete {checkedInView.length} checked item{checkedInView.length === 1 ? "" : "s"} {viewScopeLabel}. This can&apos;t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => { void clearChecked(); }}>
-              Delete {checkedItems.length} item{checkedItems.length === 1 ? "" : "s"}
+              Delete {checkedInView.length} item{checkedInView.length === 1 ? "" : "s"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -923,19 +1125,21 @@ const GroceryList = () => {
       <AlertDialog open={clearAllConfirmOpen} onOpenChange={setClearAllConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Clear your whole list?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {view === "all"
+                ? "Clear your whole list?"
+                : view === "none"
+                  ? "Clear no-store items?"
+                  : "Clear this store's list?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This will delete all {items.length} item{items.length === 1 ? "" : "s"}
-              {selectedStoreId && !showAllStores && selectedStoreName
-                ? ` for ${selectedStoreName}`
-                : ""}{" "}
-              from your list, checked or not. This can&apos;t be undone.
+              This will delete all {viewItems.length} item{viewItems.length === 1 ? "" : "s"} {viewScopeLabel}, checked or not. This can&apos;t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => { void clearAllItems(); }}>
-              Delete {items.length} item{items.length === 1 ? "" : "s"}
+              Delete {viewItems.length} item{viewItems.length === 1 ? "" : "s"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,0 +1,423 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import GroceryList from "@/components/GroceryList";
+import ShopMode from "@/components/ShopMode";
+import StoreMap from "@/components/StoreMap";
+
+// Multi-store UX wave: store chips with counts, never-hide-items
+// banners, truthful filtered-empty state, per-view clear scope,
+// aisle-prompt suppression, shop-mode overall progress, and StoreMap
+// count grammar / placeholder exclusion.
+
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
+
+const db = vi.hoisted(() => ({
+  items: [] as any[],
+  stores: [] as any[],
+  aisleMap: [] as any[],
+  pickStoreId: "store-woolies",
+  insertSeq: 0,
+}));
+
+vi.mock("@/integrations/supabase/client", () => {
+  const makeBuilder = (table: string) => {
+    const builder: any = {};
+    let op: string | null = null;
+    let eqVal: any = undefined;
+    const eqFilters: Array<[string, any]> = [];
+    let inVals: any[] | null = null;
+    let patch: any = null;
+    let insertRows: any = null;
+
+    const resultFor = () => {
+      if (table === "shopping_items") return { data: db.items, error: null };
+      if (table === "stores") return { data: db.stores, error: null };
+      if (table === "aisle_map")
+        return {
+          data: db.aisleMap.filter((r) =>
+            eqFilters.every(([c, v]) => r[c] === v)
+          ),
+          error: null,
+        };
+      return { data: [], error: null };
+    };
+
+    const applyMutation = () => {
+      if (op === "update" && table === "shopping_items") {
+        db.items = db.items.map((i) => (i.id === eqVal ? { ...i, ...patch } : i));
+        return { data: null, error: null };
+      }
+      if (op === "delete" && table === "shopping_items") {
+        if (inVals) db.items = db.items.filter((i) => !inVals!.includes(i.id));
+        else if (eqVal !== undefined) db.items = db.items.filter((i) => i.id !== eqVal);
+        return { data: null, error: null };
+      }
+      if (op === "insert") {
+        if (table === "shopping_items") {
+          const rows = Array.isArray(insertRows) ? insertRows : [insertRows];
+          const withIds = rows.map((r: any) => ({ id: `new-${++db.insertSeq}`, ...r }));
+          db.items = [...db.items, ...withIds];
+          return { data: withIds, error: null };
+        }
+        return { data: insertRows ?? null, error: null };
+      }
+      if (op === "upsert") return { data: null, error: null };
+      return resultFor();
+    };
+
+    builder.select = () => builder;
+    builder.order = () => builder;
+    builder.range = () => builder;
+    builder.eq = (c: string, v: any) => {
+      eqVal = v;
+      eqFilters.push([c, v]);
+      return builder;
+    };
+    builder.is = () => builder;
+    builder.in = (_c: string, vals: any[]) => {
+      inVals = vals;
+      return builder;
+    };
+    builder.insert = (rows: any) => {
+      op = "insert";
+      insertRows = rows;
+      return builder;
+    };
+    builder.update = (p: any) => {
+      op = "update";
+      patch = p;
+      return builder;
+    };
+    builder.delete = () => {
+      op = "delete";
+      return builder;
+    };
+    builder.upsert = () => {
+      op = "upsert";
+      return builder;
+    };
+    builder.single = () => {
+      const res = applyMutation();
+      const row = Array.isArray(res.data) ? res.data[0] : res.data;
+      return Promise.resolve({
+        data: row ?? db.stores[0] ?? { id: "new-id" },
+        error: null,
+      });
+    };
+    builder.maybeSingle = () => Promise.resolve({ data: null, error: null });
+    builder.then = (resolve: any, reject: any) =>
+      Promise.resolve(applyMutation()).then(resolve, reject);
+    return builder;
+  };
+
+  return {
+    supabase: {
+      from: (table: string) => makeBuilder(table),
+      channel: () => ({ on: () => ({ subscribe: () => ({}) }) }),
+      removeChannel: vi.fn(),
+      functions: { invoke: vi.fn() },
+    },
+  };
+});
+
+vi.mock("@/hooks/useAuth", () => ({
+  useAuth: () => ({ user: { id: "user-1" }, session: null, signOut: vi.fn() }),
+}));
+
+vi.mock("@/hooks/useFamily", () => ({
+  useFamily: () => ({ familyId: null }),
+}));
+
+vi.mock("@/hooks/useCategoryLookup", () => ({
+  useCategoryLookup: () => ({ smartLookupAisle: () => null }),
+}));
+
+vi.mock("@/components/Tutorial", () => ({
+  default: () => null,
+  useTutorial: () => ({ open: false, setOpen: vi.fn() }),
+}));
+
+vi.mock("@/components/StoreSearch", () => ({
+  default: (props: any) => (
+    <button
+      type="button"
+      data-testid="pick-store"
+      onClick={() => props.onStoreSelect(db.pickStoreId)}
+    >
+      Pick store
+    </button>
+  ),
+}));
+
+vi.mock("@/components/UserBadges", () => ({ default: () => null }));
+vi.mock("@/components/BulkImport", () => ({
+  default: () => <button type="button">Paste List</button>,
+}));
+vi.mock("@/components/InstallPrompt", () => ({ default: () => null }));
+vi.mock("@/components/FamilySettings", () => ({
+  default: () => <div data-testid="family-settings" />,
+}));
+
+const STORES = [
+  { id: "store-aldi", name: "Aldi", suburb: "Hoppers Crossing", created_by: "user-1" },
+  { id: "store-woolies", name: "Woolworths", suburb: "Rowville", created_by: "user-1" },
+  { id: "store-coles", name: "Coles", suburb: "Lilydale", created_by: "user-1" },
+];
+
+const item = (
+  id: string,
+  name: string,
+  store_id: string | null,
+  checked = false,
+  aisle: number | null = null
+) => ({ id, name, aisle, checked, family_id: null, store_id, added_by: "user-1" });
+
+const renderWithClient = (ui: React.ReactElement) => {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+};
+
+const renderList = () => renderWithClient(<GroceryList />);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  db.items = [];
+  db.stores = [...STORES];
+  db.aisleMap = [];
+  db.pickStoreId = "store-woolies";
+  db.insertSeq = 0;
+});
+
+describe("store chips", () => {
+  it("shows counts per store and filters the list when tapped", async () => {
+    db.items = [
+      item("1", "milk", "store-aldi"),
+      item("2", "bread", "store-aldi"),
+      item("3", "salmon", "store-woolies"),
+      item("4", "batteries", null),
+    ];
+    renderList();
+    expect(await screen.findByText("milk")).toBeInTheDocument();
+
+    expect(screen.getByRole("button", { name: /All stores \(4\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Aldi Hoppers Crossing \(2\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Woolworths Rowville \(1\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /No store \(1\)/ })).toBeInTheDocument();
+
+    // Single-store view: other items become tappable pointers, not hidden.
+    fireEvent.click(screen.getByRole("button", { name: /Aldi Hoppers Crossing \(2\)/ }));
+    expect(screen.getByText("milk")).toBeInTheDocument();
+    expect(screen.queryByText("salmon")).not.toBeInTheDocument();
+    expect(screen.queryByText("batteries")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /1 item at Woolworths - Rowville/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /1 item with no store/ })
+    ).toBeInTheDocument();
+
+    // Banner switches the view.
+    fireEvent.click(
+      screen.getByRole("button", { name: /1 item at Woolworths - Rowville/ })
+    );
+    expect(await screen.findByText("salmon")).toBeInTheDocument();
+    expect(screen.queryByText("milk")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /2 items at Aldi - Hoppers Crossing/ })
+    ).toBeInTheDocument();
+
+    // Back to everything.
+    fireEvent.click(screen.getByRole("button", { name: /All stores \(4\)/ }));
+    expect(await screen.findByText("milk")).toBeInTheDocument();
+    expect(screen.getByText("salmon")).toBeInTheDocument();
+    expect(screen.getByText("batteries")).toBeInTheDocument();
+  });
+
+  it("tells the truth when the selected store has no items", async () => {
+    db.items = [item("1", "milk", "store-aldi")];
+    db.pickStoreId = "store-coles";
+    renderList();
+    expect(await screen.findByText("milk")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Store" }));
+    fireEvent.click(await screen.findByTestId("pick-store"));
+
+    expect(
+      await screen.findByText("No items for Coles - Lilydale yet")
+    ).toBeInTheDocument();
+    expect(screen.getByText(/You have 1 item elsewhere/)).toBeInTheDocument();
+    expect(screen.queryByText("Your list is empty")).not.toBeInTheDocument();
+    // The just-picked store stays as a recent chip with a 0 count.
+    expect(screen.getByRole("button", { name: /Coles Lilydale \(0\)/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /1 item at Aldi - Hoppers Crossing/ })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "View all stores" }));
+    expect(await screen.findByText("milk")).toBeInTheDocument();
+  });
+
+  it("clear all only deletes the current store's items and names the scope", async () => {
+    db.items = [
+      item("1", "milk", "store-aldi"),
+      item("2", "bread", "store-aldi"),
+      item("3", "salmon", "store-woolies"),
+    ];
+    renderList();
+    expect(await screen.findByText("milk")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Aldi Hoppers Crossing \(2\)/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Clear all/ }));
+    expect(await screen.findByText("Clear this store's list?")).toBeInTheDocument();
+    expect(
+      screen.getByText(/delete all 2 items for Aldi - Hoppers Crossing/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete 2 items" }));
+    await waitFor(() => expect(db.items).toHaveLength(1));
+    expect(db.items[0].name).toBe("salmon");
+    // Aldi view is now truthfully empty; Woolworths item is pointed at.
+    expect(
+      await screen.findByText("No items for Aldi - Hoppers Crossing yet")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /1 item at Woolworths - Rowville/ })
+    ).toBeInTheDocument();
+  });
+});
+
+describe("aisle prompt suppression", () => {
+  it("'Don't ask again' stops the unmapped-aisle prompt for the session", async () => {
+    db.items = [];
+    db.aisleMap = [1, 2, 3].map((n) => ({
+      store_id: "store-woolies",
+      aisle_number: n,
+      item_name: `(unmapped – aisle ${n})`,
+    }));
+    renderList();
+    expect(await screen.findByText("Your list is empty")).toBeInTheDocument();
+
+    // Pick Woolworths via the + Store chip search.
+    fireEvent.click(screen.getByRole("button", { name: "Store" }));
+    fireEvent.click(await screen.findByTestId("pick-store"));
+    expect(
+      await screen.findByRole("button", { name: /Woolworths Rowville \(0\)/ })
+    ).toBeInTheDocument();
+
+    const addItem = async (name: string) => {
+      const input = screen.getByPlaceholderText("Add an item...");
+      fireEvent.change(input, { target: { value: name } });
+      fireEvent.submit(input.closest("form")!);
+    };
+
+    await addItem("milk");
+    expect(await screen.findByText("Not in an aisle yet")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Don't ask again" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Not in an aisle yet")).not.toBeInTheDocument()
+    );
+
+    await addItem("bread");
+    expect(await screen.findByText("bread")).toBeInTheDocument();
+    expect(screen.queryByText("Not in an aisle yet")).not.toBeInTheDocument();
+    expect(screen.getByText("milk")).toBeInTheDocument();
+  });
+});
+
+describe("shop mode multi-store", () => {
+  const chips = [
+    { key: "all", label: "All stores", count: 5 },
+    { key: "store-aldi", label: "Aldi Hoppers Crossing", count: 2 },
+    { key: "store-woolies", label: "Woolworths Rowville", count: 3 },
+  ];
+
+  it("shows per-store and overall progress, and chips switch stores", () => {
+    const onSelectView = vi.fn();
+    renderWithClient(
+      <ShopMode
+        items={[
+          { id: "1", name: "milk", aisle: 1, checked: true },
+          { id: "2", name: "bread", aisle: 2, checked: false },
+        ]}
+        storeName="Aldi - Hoppers Crossing"
+        chips={chips}
+        selectedView="store-aldi"
+        onSelectView={onSelectView}
+        overall={{ picked: 3, total: 5 }}
+        onToggle={vi.fn()}
+        onClearChecked={vi.fn()}
+        onExit={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/1 of 2 picked/)).toBeInTheDocument();
+    expect(screen.getByText(/3 of 5 overall/)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Woolworths Rowville \(3\)/ })
+    );
+    expect(onSelectView).toHaveBeenCalledWith("store-woolies");
+  });
+
+  it("keeps chips when the current store has no items but others do", () => {
+    const onSelectView = vi.fn();
+    renderWithClient(
+      <ShopMode
+        items={[]}
+        storeName="Coles - Lilydale"
+        chips={chips}
+        selectedView="store-coles"
+        onSelectView={onSelectView}
+        overall={{ picked: 3, total: 5 }}
+        onToggle={vi.fn()}
+        onClearChecked={vi.fn()}
+        onExit={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("No items here yet")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Aldi Hoppers Crossing \(2\)/ })
+    );
+    expect(onSelectView).toHaveBeenCalledWith("store-aldi");
+  });
+});
+
+describe("StoreMap counts", () => {
+  it("excludes placeholder rows from counts and uses correct grammar", async () => {
+    db.stores = [
+      { id: "store-1", name: "Test Store", suburb: "Rowville", published: false },
+    ];
+    db.aisleMap = [
+      { store_id: "store-1", aisle_number: 0, item_name: "(produce zone)" },
+      { store_id: "store-1", aisle_number: 1, item_name: "(unmapped – aisle 1)" },
+      { store_id: "store-1", aisle_number: 2, item_name: "milk" },
+      { store_id: "store-1", aisle_number: 3, item_name: "bread" },
+      { store_id: "store-1", aisle_number: 3, item_name: "eggs" },
+    ];
+    renderWithClient(<StoreMap storeId="store-1" storeName="Test Store" />);
+
+    // Aisle boxes still render for placeholder-only aisles, with 0 items.
+    const aisle1 = await screen.findByRole("button", { name: "Aisle 1, 0 items" });
+    expect(screen.getByRole("button", { name: "Aisle 2, 1 item" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Aisle 3, 2 items" })).toBeInTheDocument();
+    expect(screen.getByText("1 item")).toBeInTheDocument();
+    expect(screen.queryByText("1 items")).not.toBeInTheDocument();
+
+    // Popup for a placeholder-only aisle: no fake item listed.
+    fireEvent.click(aisle1);
+    expect(await screen.findByText("No items in this aisle yet")).toBeInTheDocument();
+    expect(screen.queryByText(/unmapped/i)).not.toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    // Popup grammar for a single real item.
+    fireEvent.click(screen.getByRole("button", { name: "Aisle 2, 1 item" }));
+    expect(await screen.findByText("1 item in this aisle")).toBeInTheDocument();
+  });
+});

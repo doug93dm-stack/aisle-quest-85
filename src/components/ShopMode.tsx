@@ -25,12 +25,20 @@ import {
   type ShopItem,
 } from "@/lib/shopMode";
 import { useWakeLock } from "@/hooks/useWakeLock";
+import StoreChips, { type StoreChip } from "@/components/StoreChips";
 import { cn } from "@/lib/utils";
 
 interface ShopModeProps {
+  /** Items in the current view (one store, no store, or all). */
   items: ShopItem[];
   storeName?: string;
   map?: ReactNode;
+  /** Store filter chips; switching re-filters items/map via the parent. */
+  chips?: StoreChip[];
+  selectedView?: string;
+  onSelectView?: (key: string) => void;
+  /** Picked/total across every store, when more than one has items. */
+  overall?: { picked: number; total: number } | null;
   onToggle: (id: string) => void;
   onClearChecked: () => void;
   onExit: () => void;
@@ -83,6 +91,10 @@ export default function ShopMode({
   items,
   storeName,
   map,
+  chips,
+  selectedView,
+  onSelectView,
+  overall,
   onToggle,
   onClearChecked,
   onExit,
@@ -97,8 +109,57 @@ export default function ShopMode({
   const { picked, total, percent } = getShopProgress(items);
   const remaining = total - picked;
 
-  // Empty list: friendly state, nothing to shop.
+  const topBar = (
+    <div className="mb-4 flex items-center justify-between">
+      <Button variant="ghost" size="sm" onClick={onExit}>
+        <ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" />
+        Back to list
+      </Button>
+      {wakeLockHeld && (
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <MoonStar className="h-3.5 w-3.5" aria-hidden="true" />
+          Screen stays awake
+        </span>
+      )}
+    </div>
+  );
+
+  const chipsRow =
+    chips && onSelectView ? (
+      <div className="mb-4">
+        <StoreChips
+          chips={chips}
+          selectedKey={selectedView ?? "all"}
+          onSelect={onSelectView}
+        />
+      </div>
+    ) : null;
+
+  // Empty view: if other stores still have items, keep the chips so
+  // the shopper can switch instead of hitting a dead end.
   if (items.length === 0) {
+    const hasItemsElsewhere = chips?.some(
+      (c) => c.key !== "all" && c.key !== selectedView && c.count > 0
+    );
+    if (hasItemsElsewhere) {
+      return (
+        <div>
+          {topBar}
+          {chipsRow}
+          <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
+            <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
+            <p className="text-base font-medium text-foreground">
+              No items here yet
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {storeName
+                ? `Nothing on your list for ${storeName}. Pick another store above.`
+                : "Pick another store above to keep shopping."}
+            </p>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
         <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
@@ -139,19 +200,8 @@ export default function ShopMode({
 
   return (
     <div>
-      {/* Top bar */}
-        <div className="mb-4 flex items-center justify-between">
-          <Button variant="ghost" size="sm" onClick={onExit}>
-            <ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" />
-            Back to list
-          </Button>
-          {wakeLockHeld && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <MoonStar className="h-3.5 w-3.5" aria-hidden="true" />
-              Screen stays awake
-            </span>
-          )}
-        </div>
+      {topBar}
+      {chipsRow}
 
         {/* Progress header */}
         <div className="mb-4">
@@ -159,6 +209,11 @@ export default function ShopMode({
             <h1 className="text-2xl font-bold text-foreground">Shop mode</h1>
             <span className="shrink-0 text-sm font-medium text-foreground">
               {picked} of {total} picked
+              {overall && (
+                <span className="text-muted-foreground">
+                  {" "}&middot; {overall.picked} of {overall.total} overall
+                </span>
+              )}
             </span>
           </div>
           {storeName && (
@@ -295,9 +350,12 @@ export default function ShopMode({
             <AlertDialogTitle>Finish shopping?</AlertDialogTitle>
             <AlertDialogDescription>
               You picked {picked} of {total} items
+              {storeName ? ` at ${storeName}` : ""}
               {remaining > 0
                 ? ` \u2014 ${remaining} still on the list.`
                 : "."}
+              {overall &&
+                ` Across all stores: ${overall.picked} of ${overall.total} picked.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
