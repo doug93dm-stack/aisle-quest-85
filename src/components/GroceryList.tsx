@@ -36,7 +36,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { useFamily } from "@/hooks/useFamily";
 import { toast } from "sonner";
 import StoreSearch from "@/components/StoreSearch";
-import StoreChips, { type StoreChip } from "@/components/StoreChips";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import StoreMap from "@/components/StoreMap";
 import ShopMode from "@/components/ShopMode";
@@ -93,32 +92,6 @@ export function filterItemsBySearch<T extends { name: string }>(list: T[], query
   return list.filter((i) => i.name.toLowerCase().includes(q));
 }
 
-// The list view: every store grouped, unassigned items only, or one
-// store (its id). Items are fetched once for all stores and filtered
-// client-side, so switching views never hides items behind a refetch.
-export type ListView = "all" | "none" | (string & {});
-
-interface RecentStore {
-  id: string;
-  name?: string;
-  suburb?: string | null;
-}
-
-const RECENT_STORES_KEY = "shopmap-recent-stores";
-const MAX_RECENT_STORES = 4;
-
-function loadRecentStores(): RecentStore[] {
-  try {
-    const raw = localStorage.getItem(RECENT_STORES_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed)
-      ? parsed.filter((s) => s && typeof s.id === "string").slice(0, MAX_RECENT_STORES)
-      : [];
-  } catch {
-    return [];
-  }
-}
-
 const GroceryList = () => {
   const { signOut, user } = useAuth();
   const { familyId } = useFamily();
@@ -128,8 +101,6 @@ const GroceryList = () => {
   const [activeTab, setActiveTab] = useState("list");
   const storeSearchRef = useRef<HTMLDivElement>(null);
   const { open: tutorialOpen, setOpen: setTutorialOpen } = useTutorial();
-  const [view, setView] = useState<ListView>("all");
-  const [recentStores, setRecentStores] = useState<RecentStore[]>(loadRecentStores);
   const [storeSearchOpen, setStoreSearchOpen] = useState(false);
   const [aislePromptSuppressed, setAislePromptSuppressed] = useState(false);
   const [unmappedItem, setUnmappedItem] = useState<{ id: string; name: string; storeId: string } | null>(null);
@@ -140,7 +111,7 @@ const GroceryList = () => {
 
   // Shared key for the items query, so optimistic updates touch the
   // exact cache entry the list renders from. All stores are fetched in
-  // one query; the store view is a client-side filter (see `view`).
+  // one query; the list always shows everything, grouped by store.
   const itemsQueryKey = ["shopping-items", familyId, user?.id] as const;
 
   // Fetch shopping items from DB scoped to family or personal
@@ -269,49 +240,19 @@ const GroceryList = () => {
     }
   }, [selectedStoreId, aisleMap]);
 
-  // Remember recently used stores so they stay one tap away as chips,
-  // even when they currently have no items.
-  const rememberStore = (storeId: string) => {
-    if (!storeId) return;
-    setRecentStores((prev) => {
-      if (prev[0]?.id === storeId) return prev;
-      const found = stores?.find((s) => s.id === storeId);
-      const entry: RecentStore = found
-        ? { id: found.id, name: found.name, suburb: found.suburb }
-        : prev.find((s) => s.id === storeId) ?? { id: storeId };
-      const next = [entry, ...prev.filter((s) => s.id !== storeId)].slice(0, MAX_RECENT_STORES);
-      try {
-        localStorage.setItem(RECENT_STORES_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  };
-
-  // Switch the list view. A store view also sets the store context used
-  // for adding items, aisle lookup and the Map tab; "all"/"none" clear it.
-  const selectView = (next: ListView) => {
-    setView(next);
-    if (next === "all" || next === "none") {
-      setSelectedStoreId("");
-    } else {
-      setSelectedStoreId(next);
-      rememberStore(next);
-    }
-  };
-
+  // The selected store is the shopping context: new items go there,
+  // aisle lookup/prompt use it, the Map tab shows it, and shop mode
+  // shops its items. The list itself always shows every item.
   const handleStoreChange = (storeId: string) => {
     setStoreSearchOpen(false);
-    selectView(storeId || "all");
+    setSelectedStoreId(storeId);
   };
 
-  // A store picked on the Map tab (or before the stores list loaded)
-  // still lands in recents once we can name it.
-  useEffect(() => {
-    if (selectedStoreId && stores?.some((s) => s.id === selectedStoreId)) {
-      rememberStore(selectedStoreId);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedStoreId, stores]);
+  // Shop mode's finish prompt: jump to the next store (or the
+  // no-store items) without leaving shop mode.
+  const handleContinueAt = (key: string) => {
+    setSelectedStoreId(key === "none" ? "" : key);
+  };
 
   const addItem = async () => {
     const name = inputValue.trim();
@@ -371,7 +312,7 @@ const GroceryList = () => {
     setUnmappedItem(null);
   };
 
-  // ---- Derived view data -------------------------------------------------
+  // ---- Derived data ------------------------------------------------------
   // Items are fetched for all stores; everything below is client-side.
   const selectedStore = stores?.find((s) => s.id === selectedStoreId);
   const selectedStoreName = selectedStore
@@ -383,101 +324,42 @@ const GroceryList = () => {
   const storeDisplayName = (storeId: string) => {
     const s = stores?.find((x) => x.id === storeId);
     if (s) return s.suburb ? `${s.name} - ${s.suburb}` : s.name;
-    const recent = recentStores.find((r) => r.id === storeId);
-    if (recent?.name) return recent.suburb ? `${recent.name} - ${recent.suburb}` : recent.name;
-    return "Unknown store";
-  };
-  const chipLabel = (storeId: string) => {
-    const s = stores?.find((x) => x.id === storeId);
-    if (s) return s.suburb ? `${s.name} ${s.suburb}` : s.name;
-    const recent = recentStores.find((r) => r.id === storeId);
-    if (recent?.name) return recent.suburb ? `${recent.name} ${recent.suburb}` : recent.name;
     return "Unknown store";
   };
 
-  // Item counts per group: store id, or "none" for unassigned.
-  const groupCounts = items.reduce<Record<string, number>>((acc, item) => {
-    const key = item.store_id ?? "none";
-    acc[key] = (acc[key] ?? 0) + 1;
-    return acc;
-  }, {});
-  const groupsWithItems = Object.keys(groupCounts).filter((k) => groupCounts[k] > 0);
-  const storesWithItems = groupsWithItems
-    .filter((k) => k !== "none")
-    .sort((a, b) => groupCounts[b] - groupCounts[a] || chipLabel(a).localeCompare(chipLabel(b)));
+  const checkedItemsAll = items.filter((i) => i.checked);
 
-  const chips: StoreChip[] = [
-    { key: "all", label: "All stores", count: items.length },
-    ...storesWithItems.map((id) => ({ key: id, label: chipLabel(id), count: groupCounts[id] })),
-    ...(groupCounts["none"]
-      ? [{ key: "none", label: "No store", count: groupCounts["none"] }]
-      : []),
-    // Recently used stores with no items yet stay one tap away.
-    ...recentStores
-      .filter((r) => !groupCounts[r.id])
-      .slice(0, MAX_RECENT_STORES)
-      .map((r) => ({ key: r.id, label: chipLabel(r.id), count: 0 })),
+  // Shop mode shops one group at a time: the selected store's items,
+  // or the unassigned items when no store is picked. Finishing offers
+  // the next group with items outstanding.
+  const shopGroupKey = selectedStoreId || "none";
+  const shopItems = sortItemsCheckedLast(
+    items.filter((i) => (i.store_id ?? "none") === shopGroupKey)
+  );
+  const groupsWithItems = [
+    ...new Set(items.map((i) => i.store_id ?? "none")),
   ];
 
-  const viewItems =
-    view === "all"
-      ? items
-      : items.filter((i) => (i.store_id ?? "none") === view);
-  const checkedInView = viewItems.filter((i) => i.checked);
-
-  // Groups outside the current view, so single-store view can point at
-  // them instead of silently hiding their items.
-  const otherGroups =
-    view === "all"
-      ? []
-      : groupsWithItems
-          .filter((k) => k !== view)
-          .sort((a, b) => groupCounts[b] - groupCounts[a])
-          .map((key) => ({
-            key,
-            count: groupCounts[key],
-            label:
-              key === "none"
-                ? `${groupCounts[key]} item${groupCounts[key] === 1 ? "" : "s"} with no store`
-                : `${groupCounts[key]} item${groupCounts[key] === 1 ? "" : "s"} at ${storeDisplayName(key)}`,
-          }));
-
-  const viewScopeLabel =
-    view === "all"
-      ? "across all stores"
-      : view === "none"
-        ? "with no store"
-        : `for ${selectedStoreName ?? storeDisplayName(view)}`;
-  const viewName =
-    view === "all"
-      ? "All stores"
-      : view === "none"
-        ? "No store"
-        : (selectedStoreName ?? storeDisplayName(view));
-
   // Overall shop progress is only meaningful when more than one group
-  // has items and we're looking at just one of them.
+  // has items.
   const overallProgress =
-    view !== "all" && groupsWithItems.length > 1
-      ? { picked: items.filter((i) => i.checked).length, total: items.length }
+    groupsWithItems.length > 1
+      ? { picked: checkedItemsAll.length, total: items.length }
       : null;
 
-  // Unchecked items waiting outside the current view, so shop mode can
-  // prompt "done here — continue at the next store?" on finish.
-  const remainingElsewhere =
-    view === "all"
-      ? []
-      : groupsWithItems
-          .filter((k) => k !== view)
-          .map((key) => ({
-            key,
-            label: key === "none" ? "No store" : storeDisplayName(key),
-            count: items.filter(
-              (i) => (i.store_id ?? "none") === key && !i.checked
-            ).length,
-          }))
-          .filter((g) => g.count > 0)
-          .sort((a, b) => b.count - a.count);
+  // Unchecked items waiting outside the current shop group, so shop
+  // mode can prompt "done here — continue at the next store?".
+  const remainingElsewhere = groupsWithItems
+    .filter((k) => k !== shopGroupKey)
+    .map((key) => ({
+      key,
+      label: key === "none" ? "No store" : storeDisplayName(key),
+      count: items.filter(
+        (i) => (i.store_id ?? "none") === key && !i.checked
+      ).length,
+    }))
+    .filter((g) => g.count > 0)
+    .sort((a, b) => b.count - a.count);
 
   const toggleItem = async (id: string) => {
     const item = items.find((i) => i.id === id);
@@ -520,53 +402,48 @@ const GroceryList = () => {
     }
   };
 
-  // Clears checked items in the current view only (one store, no
-  // store, or everywhere in the All stores view).
-  const clearChecked = async () => {
-    const checkedIds = checkedInView.map((i) => i.id);
-    if (checkedIds.length === 0) return;
-    // Optimistic update: drop checked rows immediately, roll back on error.
+  // Optimistically delete items by id, rolling back on error.
+  const deleteItemsById = async (ids: string[], errorMessage: string) => {
+    if (ids.length === 0) return;
     await queryClient.cancelQueries({ queryKey: itemsQueryKey });
     const previous = queryClient.getQueryData<ShoppingItem[]>(itemsQueryKey);
-    const idSet = new Set(checkedIds);
+    const idSet = new Set(ids);
     queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, (old) =>
       old?.filter((i) => !idSet.has(i.id))
     );
     try {
-      const { error } = await supabase.from("shopping_items").delete().in("id", checkedIds);
+      const { error } = await supabase.from("shopping_items").delete().in("id", ids);
       if (error) throw error;
     } catch (e) {
       queryClient.setQueryData(itemsQueryKey, previous);
-      toast.error("Couldn't clear checked items");
-      console.error("clearChecked error:", e);
+      toast.error(errorMessage);
+      console.error("deleteItemsById error:", e);
     } finally {
       await queryClient.invalidateQueries({ queryKey: itemsQueryKey });
     }
   };
 
-  // Deletes every item in the current view (one store, no store, or
-  // the whole list in the All stores view), checked or not.
-  const clearAllItems = async () => {
-    const allIds = viewItems.map((i) => i.id);
-    if (allIds.length === 0) return;
-    // Optimistic update: drop the view's rows immediately, roll back on error.
-    await queryClient.cancelQueries({ queryKey: itemsQueryKey });
-    const previous = queryClient.getQueryData<ShoppingItem[]>(itemsQueryKey);
-    const idSet = new Set(allIds);
-    queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, (old) =>
-      old?.filter((i) => !idSet.has(i.id))
+  // List tab: clear every checked item, whichever store it's for.
+  const clearChecked = () =>
+    deleteItemsById(
+      checkedItemsAll.map((i) => i.id),
+      "Couldn't clear checked items"
     );
-    try {
-      const { error } = await supabase.from("shopping_items").delete().in("id", allIds);
-      if (error) throw error;
-    } catch (e) {
-      queryClient.setQueryData(itemsQueryKey, previous);
-      toast.error("Couldn't clear your list");
-      console.error("clearAllItems error:", e);
-    } finally {
-      await queryClient.invalidateQueries({ queryKey: itemsQueryKey });
-    }
-  };
+
+  // Shop mode finish/continue: clear only this shop group's picked
+  // items, leaving other stores' items (picked or not) alone.
+  const clearShopChecked = () =>
+    deleteItemsById(
+      shopItems.filter((i) => i.checked).map((i) => i.id),
+      "Couldn't clear checked items"
+    );
+
+  // Deletes the whole list, checked or not.
+  const clearAllItems = () =>
+    deleteItemsById(
+      items.map((i) => i.id),
+      "Couldn't clear your list"
+    );
 
   const moveItem = async (id: string, newStoreId: string) => {
     // Re-lookup aisle for the new store
@@ -599,7 +476,7 @@ const GroceryList = () => {
       id: item.id,
       aisle: lookupAisle(item.name) ?? item.aisle,
     }));
-    // Optimistic update: items join the store view immediately.
+    // Optimistic update: items join the store group immediately.
     await queryClient.cancelQueries({ queryKey: itemsQueryKey });
     const previous = queryClient.getQueryData<ShoppingItem[]>(itemsQueryKey);
     queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, (old) =>
@@ -655,26 +532,14 @@ const GroceryList = () => {
     return true;
   };
 
-  // Sort: unchecked first, then checked; by aisle within each group.
-  const sortedItems = sortItemsCheckedLast(viewItems);
+  // The list always shows everything: unchecked grouped by store then
+  // aisle, checked-off items in their own section at the bottom.
+  const sortedItems = sortItemsCheckedLast(items);
   const visibleItems = filterItemsBySearch(sortedItems, searchQuery);
   const uncheckedItems = visibleItems.filter((i) => !i.checked);
   const checkedItems = visibleItems.filter((i) => i.checked);
 
-  const grouped = uncheckedItems.reduce<Record<string, ShoppingItem[]>>((acc, item) => {
-    const key = item.aisle !== null ? `Aisle ${item.aisle}` : "Unknown Aisle";
-    if (!acc[key]) acc[key] = [];
-    acc[key].push(item);
-    return acc;
-  }, {});
-
-  const sortedGroups = Object.entries(grouped).sort(([a], [b]) => {
-    const numA = parseInt(a.replace(/\D/g, "")) || 999;
-    const numB = parseInt(b.replace(/\D/g, "")) || 999;
-    return numA - numB;
-  });
-
-  // Group unchecked items by store for the "All stores" view
+  // Group unchecked items by store, unassigned last.
   const itemsByStore = uncheckedItems.reduce<Record<string, ShoppingItem[]>>((acc, item) => {
     const key = item.store_id ?? "__unassigned__";
     if (!acc[key]) acc[key] = [];
@@ -747,30 +612,11 @@ const GroceryList = () => {
   // One-tap adoption of unassigned items into the selected store —
   // the "built the list at home, picked the store on arrival" flow.
   const renderMoveUnassigned = () =>
-    view !== "all" && view !== "none" && unassignedItems.length > 0 ? (
+    selectedStoreId && unassignedItems.length > 0 ? (
       <Button className="w-full" onClick={() => { void moveUnassignedToStore(); }}>
         Move {unassignedItems.length} item{unassignedItems.length === 1 ? "" : "s"} to{" "}
-        {selectedStoreName ?? storeDisplayName(view)}
+        {selectedStoreName ?? storeDisplayName(selectedStoreId)}
       </Button>
-    ) : null;
-
-  // Tappable pointers to items outside the current view, so switching
-  // stores never makes items silently disappear.
-  const renderOtherGroups = () =>
-    otherGroups.length > 0 ? (
-      <div className="space-y-2">
-        {otherGroups.map((group) => (
-          <button
-            key={group.key}
-            type="button"
-            onClick={() => selectView(group.key)}
-            className="flex w-full items-center justify-between rounded-lg border border-border bg-card px-3 py-2.5 text-left text-sm transition-colors hover:bg-secondary"
-          >
-            <span className="text-foreground">{group.label}</span>
-            <span className="text-xs font-medium text-primary">View</span>
-          </button>
-        ))}
-      </div>
     ) : null;
 
   const renderStoreMap = (owner: boolean) => {
@@ -837,16 +683,14 @@ const GroceryList = () => {
         {/* Shop mode replaces the tab area; the header stays. */}
         {shopMode ? (
           <ShopMode
-            items={sortedItems}
-            storeName={view === "none" ? "No store" : selectedStoreName}
-            map={view !== "all" && view !== "none" && selectedStoreId ? renderStoreMap(false) : null}
-            chips={chips}
-            selectedView={view}
-            onSelectView={selectView}
+            items={shopItems}
+            storeName={selectedStoreId ? (selectedStoreName ?? storeDisplayName(selectedStoreId)) : "No store"}
+            map={selectedStoreId ? renderStoreMap(false) : null}
+            onContinueAt={handleContinueAt}
             overall={overallProgress}
             remainingElsewhere={remainingElsewhere}
             onToggle={toggleItem}
-            onClearChecked={clearChecked}
+            onClearChecked={clearShopChecked}
             onExit={() => setShopMode(false)}
           />
         ) : (
@@ -922,15 +766,52 @@ const GroceryList = () => {
               Start shopping
             </Button>
 
-            {/* Store filter chips: every store with items, recents, and
-                a way to pick a new store without leaving the list. */}
-            <div className="mb-4">
-              <StoreChips
-                chips={chips}
-                selectedKey={view}
-                onSelect={selectView}
-                onAddStore={() => setStoreSearchOpen((open) => !open)}
-              />
+            {/* Store context: where new items go and what shop mode
+                shops. The list below always shows every item. */}
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2.5">
+              {selectedStoreId ? (
+                <>
+                  <span className="min-w-0 truncate text-sm text-foreground">
+                    Shopping at{" "}
+                    <span className="font-medium">
+                      {selectedStoreName ?? storeDisplayName(selectedStoreId)}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 gap-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setStoreSearchOpen((open) => !open)}
+                    >
+                      Change
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setSelectedStoreId("");
+                        setStoreSearchOpen(false);
+                      }}
+                    >
+                      Clear
+                    </Button>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-sm text-muted-foreground">
+                    No store picked yet
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => setStoreSearchOpen((open) => !open)}
+                  >
+                    Pick a store
+                  </Button>
+                </>
+              )}
             </div>
 
             {storeSearchOpen && (
@@ -939,13 +820,13 @@ const GroceryList = () => {
               </div>
             )}
 
-            {/* Item count for the current view + clear it in one go */}
-            {viewItems.length > 0 && (
+            {/* Total item count + clear the whole list in one go */}
+            {items.length > 0 && (
               <div className="mb-4 flex items-center justify-between">
                 <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {searchQuery.trim()
-                    ? `${visibleItems.length} of ${viewItems.length} items`
-                    : `${viewItems.length} item${viewItems.length === 1 ? "" : "s"}`}
+                    ? `${visibleItems.length} of ${items.length} items`
+                    : `${items.length} item${items.length === 1 ? "" : "s"}`}
                 </span>
                 <Button
                   variant="outline"
@@ -975,27 +856,6 @@ const GroceryList = () => {
                 <p className="text-sm text-muted-foreground">Your list is empty</p>
                 <p className="text-xs text-muted-foreground/60">Try adding "milk", "bread", or "bananas" — pick a store later when you're ready to shop</p>
               </div>
-            ) : viewItems.length === 0 ? (
-              // This view is empty but items exist elsewhere — say so,
-              // instead of pretending the whole list is empty.
-              <div className="space-y-4">
-                <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
-                  <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-                  <p className="text-sm text-muted-foreground">
-                    {view === "none"
-                      ? "No items with no store yet"
-                      : `No items for ${viewName} yet`}
-                  </p>
-                  <p className="mb-4 text-xs text-muted-foreground/60">
-                    You have {items.length} item{items.length === 1 ? "" : "s"} elsewhere on your list.
-                  </p>
-                  <Button variant="outline" size="sm" onClick={() => selectView("all")}>
-                    View all stores
-                  </Button>
-                </div>
-                {renderMoveUnassigned()}
-                {renderOtherGroups()}
-              </div>
             ) : (
               <div className="space-y-4">
                 {/* Aisle info failed to load */}
@@ -1015,63 +875,44 @@ const GroceryList = () => {
                   </p>
                 )}
 
-                {/* Items in other stores stay visible as pointers */}
+                {/* Adopt no-store items into the picked store */}
                 {renderMoveUnassigned()}
-                {renderOtherGroups()}
 
-                {view === "all" ? (
-                  // Group by store, then aisle
-                  storeGroups.map(([storeId, storeItems]) => {
-                    const groupedByAisle = storeItems.reduce<Record<string, ShoppingItem[]>>((acc, it) => {
-                      const k = it.aisle !== null ? `Aisle ${it.aisle}` : "Unknown Aisle";
-                      (acc[k] ||= []).push(it);
-                      return acc;
-                    }, {});
-                    const aisleEntries = Object.entries(groupedByAisle).sort(([a], [b]) => {
-                      const na = parseInt(a.replace(/\D/g, "")) || 999;
-                      const nb = parseInt(b.replace(/\D/g, "")) || 999;
-                      return na - nb;
-                    });
-                    return (
-                      <div key={storeId} className="rounded-xl border border-border bg-background/40 p-3">
-                        <div className="mb-3 flex items-center justify-between">
-                          <span className="text-sm font-semibold text-foreground">{storeLabel(storeId)}</span>
-                          <span className="text-xs text-muted-foreground">{storeItems.length} item{storeItems.length === 1 ? "" : "s"}</span>
-                        </div>
-                        <div className="space-y-3">
-                          {aisleEntries.map(([aisle, gItems]) => (
-                            <div key={aisle}>
-                              <div className="mb-1.5 flex items-center gap-2">
-                                <span className="inline-flex items-center rounded-md bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
-                                  {aisle}
-                                </span>
-                              </div>
-                              <div className="space-y-1">
-                                {gItems.map((item) => renderItemRow(item))}
-                              </div>
+                {/* Group by store, then aisle; no-store items last */}
+                {storeGroups.map(([storeId, storeItems]) => {
+                  const groupedByAisle = storeItems.reduce<Record<string, ShoppingItem[]>>((acc, it) => {
+                    const k = it.aisle !== null ? `Aisle ${it.aisle}` : "Unknown Aisle";
+                    (acc[k] ||= []).push(it);
+                    return acc;
+                  }, {});
+                  const aisleEntries = Object.entries(groupedByAisle).sort(([a], [b]) => {
+                    const na = parseInt(a.replace(/\D/g, "")) || 999;
+                    const nb = parseInt(b.replace(/\D/g, "")) || 999;
+                    return na - nb;
+                  });
+                  return (
+                    <div key={storeId} className="rounded-xl border border-border bg-background/40 p-3">
+                      <div className="mb-3 flex items-center justify-between">
+                        <span className="text-sm font-semibold text-foreground">{storeLabel(storeId)}</span>
+                        <span className="text-xs text-muted-foreground">{storeItems.length} item{storeItems.length === 1 ? "" : "s"}</span>
+                      </div>
+                      <div className="space-y-3">
+                        {aisleEntries.map(([aisle, gItems]) => (
+                          <div key={aisle}>
+                            <div className="mb-1.5 flex items-center gap-2">
+                              <span className="inline-flex items-center rounded-md bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
+                                {aisle}
+                              </span>
                             </div>
-                          ))}
-                        </div>
+                            <div className="space-y-1">
+                              {gItems.map((item) => renderItemRow(item))}
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    );
-                  })
-                ) : (
-                  <>
-                    {sortedGroups.map(([aisle, groupItems]) => (
-                      <div key={aisle}>
-                        <div className="mb-2 flex items-center gap-2">
-                          <span className="inline-flex items-center rounded-md bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground">
-                            {aisle}
-                          </span>
-                        </div>
-                        <div className="space-y-1">
-                          {groupItems.map((item) => renderItemRow(item))}
-                        </div>
-                      </div>
-                    ))}
-                  </>
-                )}
-
+                    </div>
+                  );
+                })}
 
                 {checkedItems.length > 0 && (
                   <div>
@@ -1183,13 +1024,13 @@ const GroceryList = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Clear checked items?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will delete {checkedInView.length} checked item{checkedInView.length === 1 ? "" : "s"} {viewScopeLabel}. This can&apos;t be undone.
+              This will delete {checkedItemsAll.length} checked item{checkedItemsAll.length === 1 ? "" : "s"} from your list. This can&apos;t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => { void clearChecked(); }}>
-              Delete {checkedInView.length} item{checkedInView.length === 1 ? "" : "s"}
+              Delete {checkedItemsAll.length} item{checkedItemsAll.length === 1 ? "" : "s"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1198,21 +1039,15 @@ const GroceryList = () => {
       <AlertDialog open={clearAllConfirmOpen} onOpenChange={setClearAllConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {view === "all"
-                ? "Clear your whole list?"
-                : view === "none"
-                  ? "Clear no-store items?"
-                  : "Clear this store's list?"}
-            </AlertDialogTitle>
+            <AlertDialogTitle>Clear your whole list?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will delete all {viewItems.length} item{viewItems.length === 1 ? "" : "s"} {viewScopeLabel}, checked or not. This can&apos;t be undone.
+              This will delete all {items.length} item{items.length === 1 ? "" : "s"} on your list, checked or not. This can&apos;t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => { void clearAllItems(); }}>
-              Delete {viewItems.length} item{viewItems.length === 1 ? "" : "s"}
+              Delete {items.length} item{items.length === 1 ? "" : "s"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

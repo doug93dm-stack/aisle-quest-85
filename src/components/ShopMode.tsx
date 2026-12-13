@@ -25,18 +25,15 @@ import {
   type ShopItem,
 } from "@/lib/shopMode";
 import { useWakeLock } from "@/hooks/useWakeLock";
-import StoreChips, { type StoreChip } from "@/components/StoreChips";
 import { cn } from "@/lib/utils";
 
 interface ShopModeProps {
-  /** Items in the current view (one store, no store, or all). */
+  /** Items in the current shop group (one store, or no store). */
   items: ShopItem[];
   storeName?: string;
   map?: ReactNode;
-  /** Store filter chips; switching re-filters items/map via the parent. */
-  chips?: StoreChip[];
-  selectedView?: string;
-  onSelectView?: (key: string) => void;
+  /** Jump to the next group (store id or "none") and keep shopping. */
+  onContinueAt?: (key: string) => void;
   /** Picked/total across every store, when more than one has items. */
   overall?: { picked: number; total: number } | null;
   /** Unchecked items waiting at other stores (or with no store). */
@@ -93,9 +90,7 @@ export default function ShopMode({
   items,
   storeName,
   map,
-  chips,
-  selectedView,
-  onSelectView,
+  onContinueAt,
   overall,
   remainingElsewhere = [],
   onToggle,
@@ -127,38 +122,48 @@ export default function ShopMode({
     </div>
   );
 
-  const chipsRow =
-    chips && onSelectView ? (
-      <div className="mb-4">
-        <StoreChips
-          chips={chips}
-          selectedKey={selectedView ?? "all"}
-          onSelect={onSelectView}
-        />
-      </div>
-    ) : null;
+  const stillElsewhere = remainingElsewhere.filter((g) => g.count > 0);
+  // Done here, more to get elsewhere: clear this group's picked items
+  // and jump straight into the next store, staying in shop mode.
+  const continueAt = (key: string) => {
+    setFinishOpen(false);
+    onClearChecked();
+    onContinueAt?.(key);
+  };
+  const stillText = stillElsewhere
+    .map((g) => `${g.count} item${g.count === 1 ? "" : "s"} at ${g.label}`)
+    .join(", ");
 
-  // Empty view: if other stores still have items, keep the chips so
-  // the shopper can switch instead of hitting a dead end.
+  // Empty group: if items are waiting at other stores, offer to
+  // continue there instead of hitting a dead end.
   if (items.length === 0) {
-    const hasItemsElsewhere = chips?.some(
-      (c) => c.key !== "all" && c.key !== selectedView && c.count > 0
-    );
-    if (hasItemsElsewhere) {
+    if (stillElsewhere.length > 0) {
       return (
         <div>
           {topBar}
-          {chipsRow}
           <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
             <ShoppingCart className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
             <p className="text-base font-medium text-foreground">
-              No items here yet
+              Nothing to shop here
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               {storeName
-                ? `Nothing on your list for ${storeName}. Pick another store above.`
-                : "Pick another store above to keep shopping."}
+                ? `Nothing on your list for ${storeName}. Still to get: ${stillText}.`
+                : `Still to get: ${stillText}.`}
             </p>
+            {onContinueAt && (
+              <div className="mt-4 space-y-2">
+                {stillElsewhere.map((g) => (
+                  <Button
+                    key={g.key}
+                    className="w-full"
+                    onClick={() => continueAt(g.key)}
+                  >
+                    Continue at {g.label} ({g.count} left)
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       );
@@ -201,22 +206,9 @@ export default function ShopMode({
     nextPrompt != null &&
     nextGroupItemCount > nextPrompt.sampleItems.length;
 
-  const stillElsewhere = remainingElsewhere.filter((g) => g.count > 0);
-  // Done here, more to get elsewhere: clear this store's picked items
-  // and jump straight into the next store, staying in shop mode.
-  const continueAt = (key: string) => {
-    setFinishOpen(false);
-    onClearChecked();
-    onSelectView?.(key);
-  };
-  const stillText = stillElsewhere
-    .map((g) => `${g.count} item${g.count === 1 ? "" : "s"} at ${g.label}`)
-    .join(", ");
-
   return (
     <div>
       {topBar}
-      {chipsRow}
 
         {/* Progress header */}
         <div className="mb-4">
@@ -259,7 +251,7 @@ export default function ShopMode({
                 </p>
               </div>
             </div>
-            {stillElsewhere.length > 0 && onSelectView && (
+            {stillElsewhere.length > 0 && onContinueAt && (
               <div className="mt-3 space-y-2">
                 {stillElsewhere.map((g) => (
                   <Button
@@ -398,7 +390,7 @@ export default function ShopMode({
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
             {stillElsewhere.length > 0 &&
-              onSelectView &&
+              onContinueAt &&
               stillElsewhere.map((g) => (
                 <AlertDialogAction key={g.key} onClick={() => continueAt(g.key)}>
                   Continue at {g.label} ({g.count} left)

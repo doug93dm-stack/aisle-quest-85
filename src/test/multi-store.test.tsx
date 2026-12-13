@@ -5,10 +5,11 @@ import GroceryList from "@/components/GroceryList";
 import ShopMode from "@/components/ShopMode";
 import StoreMap from "@/components/StoreMap";
 
-// Multi-store UX wave: store chips with counts, never-hide-items
-// banners, truthful filtered-empty state, per-view clear scope,
-// aisle-prompt suppression, shop-mode overall progress, and StoreMap
-// count grammar / placeholder exclusion.
+// Multi-store model (Doug's simplification, no chips): one list
+// grouped by store, a store picker row for shopping context,
+// move-unassigned adoption, shop-mode finish/continue prompts,
+// aisle-prompt suppression, and StoreMap count grammar / placeholder
+// exclusion.
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -194,101 +195,108 @@ beforeEach(() => {
   db.insertSeq = 0;
 });
 
-describe("store chips", () => {
-  it("shows counts per store and filters the list when tapped", async () => {
+describe("one list, grouped by store", () => {
+  it("shows every item grouped by store, unassigned last, with no chips", async () => {
     db.items = [
       item("1", "milk", "store-aldi"),
       item("2", "bread", "store-aldi"),
       item("3", "salmon", "store-woolies"),
       item("4", "batteries", null),
     ];
-    renderList();
+    const { container } = renderList();
     expect(await screen.findByText("milk")).toBeInTheDocument();
 
-    expect(screen.getByRole("button", { name: /All stores \(4\)/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Aldi Hoppers Crossing \(2\)/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Woolworths Rowville \(1\)/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /No store \(1\)/ })).toBeInTheDocument();
-
-    // Single-store view: other items become tappable pointers, not hidden.
-    fireEvent.click(screen.getByRole("button", { name: /Aldi Hoppers Crossing \(2\)/ }));
-    expect(screen.getByText("milk")).toBeInTheDocument();
-    expect(screen.queryByText("salmon")).not.toBeInTheDocument();
-    expect(screen.queryByText("batteries")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /1 item at Woolworths - Rowville/ })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /1 item with no store/ })
-    ).toBeInTheDocument();
-
-    // Banner switches the view.
-    fireEvent.click(
-      screen.getByRole("button", { name: /1 item at Woolworths - Rowville/ })
-    );
-    expect(await screen.findByText("salmon")).toBeInTheDocument();
-    expect(screen.queryByText("milk")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /2 items at Aldi - Hoppers Crossing/ })
-    ).toBeInTheDocument();
-
-    // Back to everything.
-    fireEvent.click(screen.getByRole("button", { name: /All stores \(4\)/ }));
-    expect(await screen.findByText("milk")).toBeInTheDocument();
+    // Everything is visible at once; nothing hides behind a filter.
+    expect(screen.getByText("bread")).toBeInTheDocument();
     expect(screen.getByText("salmon")).toBeInTheDocument();
     expect(screen.getByText("batteries")).toBeInTheDocument();
+    expect(screen.getByText("Aldi - Hoppers Crossing")).toBeInTheDocument();
+    expect(screen.getByText("Woolworths - Rowville")).toBeInTheDocument();
+    expect(screen.getByText("No store assigned")).toBeInTheDocument();
+    expect(screen.getByText("4 items")).toBeInTheDocument();
+
+    // No chips anywhere.
+    expect(
+      screen.queryByRole("button", { name: /All stores/ })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /No store \(1\)/ })
+    ).not.toBeInTheDocument();
+
+    // Unassigned group renders after the store groups.
+    const text = container.textContent ?? "";
+    expect(text.indexOf("No store assigned")).toBeGreaterThan(
+      text.indexOf("Woolworths - Rowville")
+    );
+    expect(text.indexOf("batteries")).toBeGreaterThan(text.indexOf("salmon"));
   });
 
-  it("tells the truth when the selected store has no items", async () => {
+  it("store picker row selects and clears the shopping context; list stays whole", async () => {
     db.items = [item("1", "milk", "store-aldi")];
     db.pickStoreId = "store-coles";
     renderList();
     expect(await screen.findByText("milk")).toBeInTheDocument();
+    expect(screen.getByText("No store picked yet")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Store" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick a store" }));
     fireEvent.click(await screen.findByTestId("pick-store"));
 
+    // Context row names the store; the Aldi item is still on the list.
     expect(
-      await screen.findByText("No items for Coles - Lilydale yet")
+      await screen.findByText(/Shopping at/)
     ).toBeInTheDocument();
-    expect(screen.getByText(/You have 1 item elsewhere/)).toBeInTheDocument();
+    expect(screen.getByText("Coles - Lilydale")).toBeInTheDocument();
+    expect(screen.getByText("milk")).toBeInTheDocument();
+    expect(screen.getByText("Aldi - Hoppers Crossing")).toBeInTheDocument();
     expect(screen.queryByText("Your list is empty")).not.toBeInTheDocument();
-    // The just-picked store stays as a recent chip with a 0 count.
-    expect(screen.getByRole("button", { name: /Coles Lilydale \(0\)/ })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /1 item at Aldi - Hoppers Crossing/ })
-    ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "View all stores" }));
-    expect(await screen.findByText("milk")).toBeInTheDocument();
+    // Change reopens the search; Clear unsets the store.
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    expect(await screen.findByTestId("pick-store")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(await screen.findByText("No store picked yet")).toBeInTheDocument();
+    expect(screen.getByText("milk")).toBeInTheDocument();
   });
 
-  it("clear all only deletes the current store's items and names the scope", async () => {
+  it("clear all deletes the whole list across stores and says so", async () => {
     db.items = [
       item("1", "milk", "store-aldi"),
       item("2", "bread", "store-aldi"),
       item("3", "salmon", "store-woolies"),
+      item("4", "batteries", null, true),
     ];
     renderList();
     expect(await screen.findByText("milk")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Aldi Hoppers Crossing \(2\)/ }));
     fireEvent.click(screen.getByRole("button", { name: /Clear all/ }));
-    expect(await screen.findByText("Clear this store's list?")).toBeInTheDocument();
+    expect(await screen.findByText("Clear your whole list?")).toBeInTheDocument();
     expect(
-      screen.getByText(/delete all 2 items for Aldi - Hoppers Crossing/)
+      screen.getByText(/delete all 4 items on your list, checked or not/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete 4 items" }));
+    await waitFor(() => expect(db.items).toHaveLength(0));
+    expect(await screen.findByText("Your list is empty")).toBeInTheDocument();
+  });
+
+  it("clear checked deletes checked items across all stores", async () => {
+    db.items = [
+      item("1", "milk", "store-aldi", true),
+      item("2", "salmon", "store-woolies", true),
+      item("3", "bread", "store-aldi"),
+    ];
+    renderList();
+    expect(await screen.findByText("bread")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Clear"));
+    expect(await screen.findByText("Clear checked items?")).toBeInTheDocument();
+    expect(
+      screen.getByText(/delete 2 checked items from your list/)
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete 2 items" }));
     await waitFor(() => expect(db.items).toHaveLength(1));
-    expect(db.items[0].name).toBe("salmon");
-    // Aldi view is now truthfully empty; Woolworths item is pointed at.
-    expect(
-      await screen.findByText("No items for Aldi - Hoppers Crossing yet")
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /1 item at Woolworths - Rowville/ })
-    ).toBeInTheDocument();
+    expect(db.items[0].name).toBe("bread");
   });
 });
 
@@ -303,12 +311,11 @@ describe("aisle prompt suppression", () => {
     renderList();
     expect(await screen.findByText("Your list is empty")).toBeInTheDocument();
 
-    // Pick Woolworths via the + Store chip search.
-    fireEvent.click(screen.getByRole("button", { name: "Store" }));
+    // Pick Woolworths via the store picker row.
+    fireEvent.click(screen.getByRole("button", { name: "Pick a store" }));
     fireEvent.click(await screen.findByTestId("pick-store"));
-    expect(
-      await screen.findByRole("button", { name: /Woolworths Rowville \(0\)/ })
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Shopping at/)).toBeInTheDocument();
+    expect(screen.getByText("Woolworths - Rowville")).toBeInTheDocument();
 
     const addItem = async (name: string) => {
       const input = screen.getByPlaceholderText("Add an item...");
@@ -331,14 +338,7 @@ describe("aisle prompt suppression", () => {
 });
 
 describe("shop mode multi-store", () => {
-  const chips = [
-    { key: "all", label: "All stores", count: 5 },
-    { key: "store-aldi", label: "Aldi Hoppers Crossing", count: 2 },
-    { key: "store-woolies", label: "Woolworths Rowville", count: 3 },
-  ];
-
-  it("shows per-store and overall progress, and chips switch stores", () => {
-    const onSelectView = vi.fn();
+  it("shows per-store and overall progress", () => {
     renderWithClient(
       <ShopMode
         items={[
@@ -346,9 +346,7 @@ describe("shop mode multi-store", () => {
           { id: "2", name: "bread", aisle: 2, checked: false },
         ]}
         storeName="Aldi - Hoppers Crossing"
-        chips={chips}
-        selectedView="store-aldi"
-        onSelectView={onSelectView}
+        onContinueAt={vi.fn()}
         overall={{ picked: 3, total: 5 }}
         onToggle={vi.fn()}
         onClearChecked={vi.fn()}
@@ -358,34 +356,37 @@ describe("shop mode multi-store", () => {
 
     expect(screen.getByText(/1 of 2 picked/)).toBeInTheDocument();
     expect(screen.getByText(/3 of 5 overall/)).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /Woolworths Rowville \(3\)/ })
-    );
-    expect(onSelectView).toHaveBeenCalledWith("store-woolies");
+    expect(
+      screen.queryByRole("button", { name: /All stores/ })
+    ).not.toBeInTheDocument();
   });
 
-  it("keeps chips when the current store has no items but others do", () => {
-    const onSelectView = vi.fn();
+  it("empty group with items elsewhere offers Continue buttons", () => {
+    const onContinueAt = vi.fn();
     renderWithClient(
       <ShopMode
         items={[]}
         storeName="Coles - Lilydale"
-        chips={chips}
-        selectedView="store-coles"
-        onSelectView={onSelectView}
-        overall={{ picked: 3, total: 5 }}
+        onContinueAt={onContinueAt}
+        overall={{ picked: 0, total: 5 }}
+        remainingElsewhere={[
+          { key: "store-aldi", label: "Aldi - Hoppers Crossing", count: 2 },
+          { key: "none", label: "No store", count: 3 },
+        ]}
         onToggle={vi.fn()}
         onClearChecked={vi.fn()}
         onExit={vi.fn()}
       />
     );
 
-    expect(screen.getByText("No items here yet")).toBeInTheDocument();
+    expect(screen.getByText("Nothing to shop here")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Still to get: 2 items at Aldi - Hoppers Crossing, 3 items at No store/)
+    ).toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("button", { name: /Aldi Hoppers Crossing \(2\)/ })
+      screen.getByRole("button", { name: /Continue at Aldi - Hoppers Crossing \(2 left\)/ })
     );
-    expect(onSelectView).toHaveBeenCalledWith("store-aldi");
+    expect(onContinueAt).toHaveBeenCalledWith("store-aldi");
   });
 });
 
@@ -432,33 +433,32 @@ describe("move unassigned items to selected store", () => {
     db.pickStoreId = "store-woolies";
     renderList();
     expect(await screen.findByText("milk")).toBeInTheDocument();
-
-    // Pick Woolworths after building the list: store view is empty,
-    // unassigned items are pointed at, and the move button is offered.
-    fireEvent.click(screen.getByRole("button", { name: "Store" }));
-    fireEvent.click(await screen.findByTestId("pick-store"));
+    // No store picked yet: no move button.
     expect(
-      await screen.findByText("No items for Woolworths - Rowville yet")
-    ).toBeInTheDocument();
-    const moveButton = screen.getByRole("button", {
+      screen.queryByRole("button", { name: /Move .* items to/ })
+    ).not.toBeInTheDocument();
+
+    // Pick Woolworths after building the list. The whole list stays
+    // visible and the move button appears above the groups.
+    fireEvent.click(screen.getByRole("button", { name: "Pick a store" }));
+    fireEvent.click(await screen.findByTestId("pick-store"));
+    const moveButton = await screen.findByRole("button", {
       name: /Move 2 items to Woolworths - Rowville/,
     });
+    expect(screen.getByText("salmon")).toBeInTheDocument();
 
     fireEvent.click(moveButton);
 
-    // Items now belong to Woolworths and show in its view; Aldi's
-    // salmon stays put and becomes the other-store pointer.
-    expect(await screen.findByText("milk")).toBeInTheDocument();
-    expect(screen.getByText("bread")).toBeInTheDocument();
-    expect(screen.queryByText("salmon")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(db.items.find((i) => i.id === "1")?.store_id).toBe("store-woolies");
       expect(db.items.find((i) => i.id === "2")?.store_id).toBe("store-woolies");
       expect(db.items.find((i) => i.id === "3")?.store_id).toBe("store-aldi");
     });
-    expect(
-      screen.queryByRole("button", { name: /No store \(/ })
-    ).not.toBeInTheDocument();
+    // Everything still on the one list; move button is gone.
+    expect(screen.getByText("milk")).toBeInTheDocument();
+    expect(screen.getByText("bread")).toBeInTheDocument();
+    expect(screen.getByText("salmon")).toBeInTheDocument();
+    expect(screen.queryByText("No store assigned")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Move .* items to/ })
     ).not.toBeInTheDocument();
@@ -475,14 +475,13 @@ describe("finish shop prompts to change stores", () => {
   });
 
   it("all picked here, items outstanding elsewhere: offers Continue", () => {
-    const onSelectView = vi.fn();
+    const onContinueAt = vi.fn();
     const onClearChecked = vi.fn();
     renderWithClient(
       <ShopMode
         items={[shopItem("1", "milk", true), shopItem("2", "bread", true)]}
         storeName="Aldi - Hoppers Crossing"
-        selectedView="store-aldi"
-        onSelectView={onSelectView}
+        onContinueAt={onContinueAt}
         overall={{ picked: 2, total: 6 }}
         remainingElsewhere={[
           { key: "store-woolies", label: "Woolworths - Rowville", count: 4 },
@@ -499,17 +498,16 @@ describe("finish shop prompts to change stores", () => {
       screen.getByRole("button", { name: /Continue at Woolworths - Rowville \(4 left\)/ })
     );
     expect(onClearChecked).toHaveBeenCalled();
-    expect(onSelectView).toHaveBeenCalledWith("store-woolies");
+    expect(onContinueAt).toHaveBeenCalledWith("store-woolies");
   });
 
   it("finish dialog lists outstanding stores before clearing", () => {
-    const onSelectView = vi.fn();
+    const onContinueAt = vi.fn();
     renderWithClient(
       <ShopMode
         items={[shopItem("1", "milk", true), shopItem("2", "eggs", false)]}
         storeName="Aldi - Hoppers Crossing"
-        selectedView="store-aldi"
-        onSelectView={onSelectView}
+        onContinueAt={onContinueAt}
         overall={{ picked: 1, total: 3 }}
         remainingElsewhere={[{ key: "none", label: "No store", count: 1 }]}
         onToggle={vi.fn()}
@@ -522,6 +520,6 @@ describe("finish shop prompts to change stores", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /Continue at No store \(1 left\)/ })
     );
-    expect(onSelectView).toHaveBeenCalledWith("none");
+    expect(onContinueAt).toHaveBeenCalledWith("none");
   });
 });

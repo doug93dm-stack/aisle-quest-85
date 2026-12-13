@@ -206,8 +206,15 @@ beforeEach(() => {
 describe("shop mode integration", () => {
   it("shows Start shopping only with items, switches to shop mode, and exits back with nothing cleared", async () => {
     db.items = [item("1", "milk", 1, false), item("2", "bread", 2, false)];
+    db.stores = [{ id: "store-1", name: "Woolworths", suburb: "Rowville" }];
     renderList();
     expect(await screen.findByText("milk")).toBeInTheDocument();
+
+    // Shop mode shops the picked store's items, so pick it first
+    // (the StoreSearch mock selects store-1).
+    fireEvent.click(screen.getByRole("button", { name: "Pick a store" }));
+    fireEvent.click(await screen.findByTestId("pick-store"));
+    expect(await screen.findByText(/Shopping at/)).toBeInTheDocument();
 
     // Enter shop mode: tabs disappear, shop mode appears.
     fireEvent.click(screen.getByRole("button", { name: "Start shopping" }));
