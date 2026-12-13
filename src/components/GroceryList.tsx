@@ -96,7 +96,21 @@ const GroceryList = () => {
   const { signOut, user } = useAuth();
   const { familyId } = useFamily();
   const [inputValue, setInputValue] = useState("");
-  const [selectedStoreId, setSelectedStoreId] = useState<string>("");
+  // Remember the picked store across reloads — reopening the app at
+  // the shops shouldn't lose where you were shopping.
+  const [selectedStoreId, setSelectedStoreId] = useState<string>(() => {
+    try {
+      return localStorage.getItem("shopmap-selected-store") ?? "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    try {
+      if (selectedStoreId) localStorage.setItem("shopmap-selected-store", selectedStoreId);
+      else localStorage.removeItem("shopmap-selected-store");
+    } catch {}
+  }, [selectedStoreId]);
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("list");
   const storeSearchRef = useRef<HTMLDivElement>(null);

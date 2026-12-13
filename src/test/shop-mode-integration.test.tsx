@@ -188,6 +188,7 @@ const item = (
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   db.items = [];
   db.itemsError = null;
   db.stores = [];
