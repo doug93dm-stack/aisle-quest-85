@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth, ensureFamilyForUser } from "@/hooks/useAuth";
+import { useAuth, ensureFamilyForUser, memberIdentity } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
 export const useFamily = () => {
@@ -37,10 +37,40 @@ export const useFamily = () => {
     if (!user || membershipLoading || membership !== null) return;
     if (ensureAttemptedRef.current.has(user.id)) return;
     ensureAttemptedRef.current.add(user.id);
-    void ensureFamilyForUser(user.id).then(() => {
+    void ensureFamilyForUser(user.id, memberIdentity(user)).then(() => {
       void queryClient.invalidateQueries({ queryKey: ["family-membership"] });
     });
   }, [user, membership, membershipLoading, queryClient]);
+
+  // Backfill: membership rows created before names were saved have no
+  // display_name/email. Fill in our own row from the signed-in account
+  // so the Family tab can show who we are. Runs once per user per mount;
+  // other members' rows fill in when they next open the app.
+  const backfillAttemptedRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!user || !membership) return;
+    if (membership.display_name && membership.email) return;
+    if (backfillAttemptedRef.current.has(user.id)) return;
+    const identity = memberIdentity(user);
+    if (!identity.display_name && !identity.email) return;
+    backfillAttemptedRef.current.add(user.id);
+    void supabase
+      .from("family_members")
+      .update({
+        display_name: membership.display_name ?? identity.display_name,
+        email: membership.email ?? identity.email,
+      })
+      .eq("user_id", user.id)
+      .eq("family_id", membership.family_id)
+      .then(({ error }) => {
+        if (error) {
+          console.warn("Failed to save member name", error);
+          return;
+        }
+        void queryClient.invalidateQueries({ queryKey: ["family-membership"] });
+        void queryClient.invalidateQueries({ queryKey: ["family-members"] });
+      });
+  }, [user, membership, queryClient]);
 
   const { data: members } = useQuery({
     queryKey: ["family-members", familyId],
@@ -69,7 +99,7 @@ export const useFamily = () => {
     }
     const { error: joinError } = await supabase
       .from("family_members")
-      .insert({ family_id: newFamily.id, user_id: user.id });
+      .insert({ family_id: newFamily.id, user_id: user.id, ...memberIdentity(user) });
     if (joinError) {
       toast.error("Failed to join family");
       return;
@@ -93,7 +123,7 @@ export const useFamily = () => {
     }
     const { error: joinError } = await supabase
       .from("family_members")
-      .insert({ family_id: foundFamily.id, user_id: user.id });
+      .insert({ family_id: foundFamily.id, user_id: user.id, ...memberIdentity(user) });
     if (joinError) {
       if (joinError.code === "23505") {
         toast.error("You're already in this family");

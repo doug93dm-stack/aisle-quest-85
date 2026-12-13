@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useFamily } from "@/hooks/useFamily";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -11,6 +12,7 @@ interface FamilySettingsProps {
 }
 
 const FamilySettings = ({ onBack }: FamilySettingsProps) => {
+  const { user } = useAuth();
   const { familyId, family, members, membershipLoading, createFamily, joinFamily, leaveFamily } = useFamily();
   const [inviteCode, setInviteCode] = useState("");
   const [joining, setJoining] = useState(false);
@@ -70,13 +72,50 @@ const FamilySettings = ({ onBack }: FamilySettingsProps) => {
                 </p>
               </div>
 
-              {/* Members count */}
-              <div className="flex items-center justify-between rounded-lg border p-3">
-                <div>
-                  <p className="text-sm font-medium text-foreground">Family Members</p>
-                  <p className="text-xs text-muted-foreground">{members.length} member{members.length !== 1 ? "s" : ""}</p>
-                </div>
-                <Users className="h-5 w-5 text-muted-foreground" />
+              {/* Members list */}
+              <div className="rounded-lg border p-3">
+                <p className="text-sm font-medium text-foreground">
+                  Family Members ({members.length})
+                </p>
+                <ul className="mt-2 space-y-2">
+                  {[...members]
+                    .sort((a, b) => {
+                      // You first, then oldest member first.
+                      if (a.user_id === user?.id) return -1;
+                      if (b.user_id === user?.id) return 1;
+                      return a.joined_at.localeCompare(b.joined_at);
+                    })
+                    .map((member) => {
+                      const isYou = member.user_id === user?.id;
+                      const label =
+                        member.display_name || member.email || "Family member";
+                      const detail = member.display_name
+                        ? member.email
+                        : member.email
+                          ? null
+                          : `Joined ${new Date(member.joined_at).toLocaleDateString("en-AU")}`;
+                      return (
+                        <li key={member.id} className="flex items-center gap-3">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                            {label.charAt(0).toUpperCase()}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm text-foreground">
+                              {label}
+                              {isYou && (
+                                <span className="text-muted-foreground"> (you)</span>
+                              )}
+                            </span>
+                            {detail && (
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {detail}
+                              </span>
+                            )}
+                          </span>
+                        </li>
+                      );
+                    })}
+                </ul>
               </div>
 
               {/* Leave */}

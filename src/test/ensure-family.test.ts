@@ -105,6 +105,20 @@ describe("ensureFamilyForUser", () => {
     });
   });
 
+  it("saves the member's name and email when identity is provided", async () => {
+    await ensureFamilyForUser("user-named", {
+      display_name: "Doug Morskate",
+      email: "doug@example.com",
+    });
+
+    expect(state.counts.memberInsertPayloads[0]).toEqual({
+      family_id: "family-1",
+      user_id: "user-named",
+      display_name: "Doug Morskate",
+      email: "doug@example.com",
+    });
+  });
+
   it("does nothing when the user already has a family", async () => {
     state.membershipResult = { data: { family_id: "family-9" }, error: null };
 

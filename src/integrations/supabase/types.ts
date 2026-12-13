@@ -135,6 +135,8 @@ export type Database = {
       }
       family_members: {
         Row: {
+          display_name: string | null
+          email: string | null
           family_id: string
           id: string
           joined_at: string
@@ -142,12 +144,16 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          display_name?: string | null
+          email?: string | null
           family_id: string
           id?: string
           joined_at?: string
           user_id: string
         }
         Update: {
+          display_name?: string | null
+          email?: string | null
           family_id?: string
           id?: string
           joined_at?: string

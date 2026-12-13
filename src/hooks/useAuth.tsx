@@ -35,6 +35,25 @@ export function shouldForceSignOut({
   return hasSession && !rememberMe && !sessionMarker;
 }
 
+/**
+ * Name/email saved on a user's family_members row so the Family tab can
+ * show who the members are. Google sign-in provides full_name; email is
+ * the fallback label. Either may be null for other sign-in methods.
+ */
+export interface MemberIdentity {
+  display_name: string | null;
+  email: string | null;
+}
+
+export function memberIdentity(user: User | null | undefined): MemberIdentity {
+  const meta = user?.user_metadata ?? {};
+  const name =
+    (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+    (typeof meta.name === "string" && meta.name.trim()) ||
+    null;
+  return { display_name: name, email: user?.email ?? null };
+}
+
 // In-flight ensure-family calls, keyed by user id. Guards against
 // double-invocation (onAuthStateChange + getSession both fire on sign-in,
 // and React StrictMode can double-run effects): concurrent callers for the
@@ -60,7 +79,7 @@ const ensureFamilyPromises = new Map<string, Promise<void>>();
  * user ends up a member of another family mid-flight, that is also
  * success. Never throws: sign-in must not fail because family setup did.
  */
-export function ensureFamilyForUser(userId: string): Promise<void> {
+export function ensureFamilyForUser(userId: string, identity?: MemberIdentity): Promise<void> {
   const existing = ensureFamilyPromises.get(userId);
   if (existing) return existing;
 
@@ -101,7 +120,7 @@ export function ensureFamilyForUser(userId: string): Promise<void> {
 
       const { error: joinError } = await supabase
         .from("family_members")
-        .insert({ family_id: familyId, user_id: userId });
+        .insert({ family_id: familyId, user_id: userId, ...(identity ?? {}) });
       if (joinError) {
         if (joinError.code === "23505") return; // already a member
         // Another tab may have created/joined a family for this user while
@@ -137,7 +156,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setLoading(false);
       if ((_event === "SIGNED_IN" || _event === "INITIAL_SESSION") && session?.user) {
         // Fire-and-forget: family setup must not block sign-in.
-        void ensureFamilyForUser(session.user.id);
+        void ensureFamilyForUser(session.user.id, memberIdentity(session.user));
       }
     });
 
@@ -161,7 +180,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setSession(session);
       setLoading(false);
       if (session?.user) {
-        void ensureFamilyForUser(session.user.id);
+        void ensureFamilyForUser(session.user.id, memberIdentity(session.user));
       }
     });
 
