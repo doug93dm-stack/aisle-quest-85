@@ -571,6 +571,49 @@ const GroceryList = () => {
     toast.success(`Moved to ${target?.name ?? "store"}`);
   };
 
+  // Doug's flow: build the list at home (no store), pick the store when
+  // you get there. One tap assigns every unassigned item to the selected
+  // store, re-sorting by that store's aisles where known.
+  const unassignedItems = items.filter((i) => !i.store_id);
+  const moveUnassignedToStore = async () => {
+    if (!selectedStoreId || unassignedItems.length === 0) return;
+    const targetStoreId = selectedStoreId;
+    const moving = unassignedItems.map((item) => ({
+      id: item.id,
+      aisle: lookupAisle(item.name) ?? item.aisle,
+    }));
+    // Optimistic update: items join the store view immediately.
+    await queryClient.cancelQueries({ queryKey: itemsQueryKey });
+    const previous = queryClient.getQueryData<ShoppingItem[]>(itemsQueryKey);
+    queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, (old) =>
+      old?.map((i) => {
+        const m = moving.find((x) => x.id === i.id);
+        return m ? { ...i, store_id: targetStoreId, aisle: m.aisle } : i;
+      })
+    );
+    try {
+      const results = await Promise.all(
+        moving.map((m) =>
+          supabase
+            .from("shopping_items")
+            .update({ store_id: targetStoreId, aisle: m.aisle })
+            .eq("id", m.id)
+        )
+      );
+      const failed = results.find((r) => r.error);
+      if (failed?.error) throw failed.error;
+      toast.success(
+        `Moved ${moving.length} item${moving.length === 1 ? "" : "s"} to ${selectedStoreName ?? "store"}`
+      );
+    } catch (e) {
+      queryClient.setQueryData(itemsQueryKey, previous);
+      toast.error("Couldn't move items");
+      console.error("moveUnassignedToStore error:", e);
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: itemsQueryKey });
+    }
+  };
+
   // Returns true only when the insert actually succeeded, so the caller
   // (BulkImport) can keep the dialog open and skip the success toast on
   // failure.
@@ -683,6 +726,16 @@ const GroceryList = () => {
     );
   };
 
+
+  // One-tap adoption of unassigned items into the selected store —
+  // the "built the list at home, picked the store on arrival" flow.
+  const renderMoveUnassigned = () =>
+    view !== "all" && view !== "none" && unassignedItems.length > 0 ? (
+      <Button className="w-full" onClick={() => { void moveUnassignedToStore(); }}>
+        Move {unassignedItems.length} item{unassignedItems.length === 1 ? "" : "s"} to{" "}
+        {selectedStoreName ?? storeDisplayName(view)}
+      </Button>
+    ) : null;
 
   // Tappable pointers to items outside the current view, so switching
   // stores never makes items silently disappear.
@@ -922,6 +975,7 @@ const GroceryList = () => {
                     View all stores
                   </Button>
                 </div>
+                {renderMoveUnassigned()}
                 {renderOtherGroups()}
               </div>
             ) : (
@@ -944,6 +998,7 @@ const GroceryList = () => {
                 )}
 
                 {/* Items in other stores stay visible as pointers */}
+                {renderMoveUnassigned()}
                 {renderOtherGroups()}
 
                 {view === "all" ? (

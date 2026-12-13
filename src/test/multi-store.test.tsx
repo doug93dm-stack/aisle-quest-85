@@ -421,3 +421,46 @@ describe("StoreMap counts", () => {
     expect(await screen.findByText("1 item in this aisle")).toBeInTheDocument();
   });
 });
+
+describe("move unassigned items to selected store", () => {
+  it("adopts no-store items into the store in one tap (list-first flow)", async () => {
+    db.items = [
+      item("1", "milk", null),
+      item("2", "bread", null),
+      item("3", "salmon", "store-aldi"),
+    ];
+    db.pickStoreId = "store-woolies";
+    renderList();
+    expect(await screen.findByText("milk")).toBeInTheDocument();
+
+    // Pick Woolworths after building the list: store view is empty,
+    // unassigned items are pointed at, and the move button is offered.
+    fireEvent.click(screen.getByRole("button", { name: "Store" }));
+    fireEvent.click(await screen.findByTestId("pick-store"));
+    expect(
+      await screen.findByText("No items for Woolworths - Rowville yet")
+    ).toBeInTheDocument();
+    const moveButton = screen.getByRole("button", {
+      name: /Move 2 items to Woolworths - Rowville/,
+    });
+
+    fireEvent.click(moveButton);
+
+    // Items now belong to Woolworths and show in its view; Aldi's
+    // salmon stays put and becomes the other-store pointer.
+    expect(await screen.findByText("milk")).toBeInTheDocument();
+    expect(screen.getByText("bread")).toBeInTheDocument();
+    expect(screen.queryByText("salmon")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(db.items.find((i) => i.id === "1")?.store_id).toBe("store-woolies");
+      expect(db.items.find((i) => i.id === "2")?.store_id).toBe("store-woolies");
+      expect(db.items.find((i) => i.id === "3")?.store_id).toBe("store-aldi");
+    });
+    expect(
+      screen.queryByRole("button", { name: /No store \(/ })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Move .* items to/ })
+    ).not.toBeInTheDocument();
+  });
+});
