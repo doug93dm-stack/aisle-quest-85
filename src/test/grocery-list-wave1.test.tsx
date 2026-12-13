@@ -335,6 +335,56 @@ describe("clear checked confirmation", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Clear all: delete every item in the list, checked or not
+// ---------------------------------------------------------------------------
+
+describe("clear all confirmation", () => {
+  it("shows the count, cancels without deleting, and deletes everything on confirm", async () => {
+    db.items = [
+      item("1", "milk", 1, false),
+      item("2", "bread", 2, true),
+      item("3", "eggs", 2, false),
+    ];
+    renderList();
+    expect(await screen.findByText("milk")).toBeInTheDocument();
+
+    // Cancel path: nothing is deleted.
+    fireEvent.click(screen.getByRole("button", { name: /Clear all/ }));
+    expect(await screen.findByText("Clear your whole list?")).toBeInTheDocument();
+    expect(
+      screen.getByText(/This will delete all 3 items/)
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Clear your whole list?")).not.toBeInTheDocument()
+    );
+    expect(screen.getByText("milk")).toBeInTheDocument();
+    expect(screen.getByText("bread")).toBeInTheDocument();
+
+    // Confirm path: every item is deleted, checked or not.
+    fireEvent.click(screen.getByRole("button", { name: /Clear all/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete 3 items" })
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("milk")).not.toBeInTheDocument()
+    );
+    expect(screen.queryByText("bread")).not.toBeInTheDocument();
+    expect(screen.queryByText("eggs")).not.toBeInTheDocument();
+    expect(screen.getByText("Your list is empty")).toBeInTheDocument();
+  });
+
+  it("hides the Clear all button when the list is empty", async () => {
+    db.items = [];
+    renderList();
+    expect(await screen.findByText("Your list is empty")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Clear all/ })
+    ).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // P1-2: optimistic toggle with rollback
 // ---------------------------------------------------------------------------
 

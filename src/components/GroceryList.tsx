@@ -105,6 +105,7 @@ const GroceryList = () => {
   const [unmappedItem, setUnmappedItem] = useState<{ id: string; name: string; storeId: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [clearAllConfirmOpen, setClearAllConfirmOpen] = useState(false);
   const [shopMode, setShopMode] = useState(false);
 
   // Shared key for the items query, so optimistic updates touch the
@@ -355,6 +356,28 @@ const GroceryList = () => {
       queryClient.setQueryData(itemsQueryKey, previous);
       toast.error("Couldn't clear checked items");
       console.error("clearChecked error:", e);
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: itemsQueryKey });
+    }
+  };
+
+  // Deletes every item in the current view (same scope as the list on
+  // screen: one store's items when a store filter is active, otherwise
+  // the whole list), checked or not.
+  const clearAllItems = async () => {
+    const allIds = items.map((i) => i.id);
+    if (allIds.length === 0) return;
+    // Optimistic update: empty the list immediately, roll back on error.
+    await queryClient.cancelQueries({ queryKey: itemsQueryKey });
+    const previous = queryClient.getQueryData<ShoppingItem[]>(itemsQueryKey);
+    queryClient.setQueryData<ShoppingItem[]>(itemsQueryKey, []);
+    try {
+      const { error } = await supabase.from("shopping_items").delete().in("id", allIds);
+      if (error) throw error;
+    } catch (e) {
+      queryClient.setQueryData(itemsQueryKey, previous);
+      toast.error("Couldn't clear your list");
+      console.error("clearAllItems error:", e);
     } finally {
       await queryClient.invalidateQueries({ queryKey: itemsQueryKey });
     }
@@ -655,6 +678,24 @@ const GroceryList = () => {
               Start shopping
             </Button>
 
+            {/* Clear the whole list (current view) in one go */}
+            {items.length > 0 && (
+              <div className="mb-4 flex items-center justify-between">
+                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {items.length} item{items.length === 1 ? "" : "s"}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => setClearAllConfirmOpen(true)}
+                >
+                  <Trash2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                  Clear all
+                </Button>
+              </div>
+            )}
+
             {/* List */}
             {itemsError ? (
               <div role="alert" className="rounded-xl border border-dashed border-destructive/30 bg-card p-8 text-center">
@@ -874,6 +915,27 @@ const GroceryList = () => {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => { void clearChecked(); }}>
               Delete {checkedItems.length} item{checkedItems.length === 1 ? "" : "s"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={clearAllConfirmOpen} onOpenChange={setClearAllConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear your whole list?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will delete all {items.length} item{items.length === 1 ? "" : "s"}
+              {selectedStoreId && !showAllStores && selectedStoreName
+                ? ` for ${selectedStoreName}`
+                : ""}{" "}
+              from your list, checked or not. This can&apos;t be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { void clearAllItems(); }}>
+              Delete {items.length} item{items.length === 1 ? "" : "s"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
