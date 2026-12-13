@@ -464,3 +464,64 @@ describe("move unassigned items to selected store", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe("finish shop prompts to change stores", () => {
+  const shopItem = (id: string, name: string, checked: boolean) => ({
+    id,
+    name,
+    aisle: 1,
+    checked,
+    store_id: "store-aldi",
+  });
+
+  it("all picked here, items outstanding elsewhere: offers Continue", () => {
+    const onSelectView = vi.fn();
+    const onClearChecked = vi.fn();
+    renderWithClient(
+      <ShopMode
+        items={[shopItem("1", "milk", true), shopItem("2", "bread", true)]}
+        storeName="Aldi - Hoppers Crossing"
+        selectedView="store-aldi"
+        onSelectView={onSelectView}
+        overall={{ picked: 2, total: 6 }}
+        remainingElsewhere={[
+          { key: "store-woolies", label: "Woolworths - Rowville", count: 4 },
+        ]}
+        onToggle={vi.fn()}
+        onClearChecked={onClearChecked}
+        onExit={vi.fn()}
+      />
+    );
+    expect(screen.getByText("All picked at Aldi - Hoppers Crossing!")).toBeInTheDocument();
+    expect(screen.getByText(/Still to get: 4 items at Woolworths - Rowville/)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Continue at Woolworths - Rowville \(4 left\)/ })
+    );
+    expect(onClearChecked).toHaveBeenCalled();
+    expect(onSelectView).toHaveBeenCalledWith("store-woolies");
+  });
+
+  it("finish dialog lists outstanding stores before clearing", () => {
+    const onSelectView = vi.fn();
+    renderWithClient(
+      <ShopMode
+        items={[shopItem("1", "milk", true), shopItem("2", "eggs", false)]}
+        storeName="Aldi - Hoppers Crossing"
+        selectedView="store-aldi"
+        onSelectView={onSelectView}
+        overall={{ picked: 1, total: 3 }}
+        remainingElsewhere={[{ key: "none", label: "No store", count: 1 }]}
+        onToggle={vi.fn()}
+        onClearChecked={vi.fn()}
+        onExit={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Finish shopping" }));
+    expect(screen.getByText(/Still to get elsewhere: 1 item at No store/)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Continue at No store \(1 left\)/ })
+    );
+    expect(onSelectView).toHaveBeenCalledWith("none");
+  });
+});

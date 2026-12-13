@@ -39,6 +39,8 @@ interface ShopModeProps {
   onSelectView?: (key: string) => void;
   /** Picked/total across every store, when more than one has items. */
   overall?: { picked: number; total: number } | null;
+  /** Unchecked items waiting at other stores (or with no store). */
+  remainingElsewhere?: { key: string; label: string; count: number }[];
   onToggle: (id: string) => void;
   onClearChecked: () => void;
   onExit: () => void;
@@ -95,6 +97,7 @@ export default function ShopMode({
   selectedView,
   onSelectView,
   overall,
+  remainingElsewhere = [],
   onToggle,
   onClearChecked,
   onExit,
@@ -198,6 +201,18 @@ export default function ShopMode({
     nextPrompt != null &&
     nextGroupItemCount > nextPrompt.sampleItems.length;
 
+  const stillElsewhere = remainingElsewhere.filter((g) => g.count > 0);
+  // Done here, more to get elsewhere: clear this store's picked items
+  // and jump straight into the next store, staying in shop mode.
+  const continueAt = (key: string) => {
+    setFinishOpen(false);
+    onClearChecked();
+    onSelectView?.(key);
+  };
+  const stillText = stillElsewhere
+    .map((g) => `${g.count} item${g.count === 1 ? "" : "s"} at ${g.label}`)
+    .join(", ");
+
   return (
     <div>
       {topBar}
@@ -226,16 +241,37 @@ export default function ShopMode({
 
         {/* Next aisle banner / all-picked state */}
         {allPicked ? (
-          <div className="mb-4 flex items-start gap-3 rounded-xl bg-primary/10 px-4 py-3">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary">
-              <Check className="h-5 w-5 text-primary-foreground" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-base font-semibold text-foreground">All picked!</p>
-              <p className="text-sm text-muted-foreground">
-                Everything on your list is in the trolley. Ready to check out.
-              </p>
+          <div className="mb-4 rounded-xl bg-primary/10 px-4 py-3">
+            <div className="flex items-start gap-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary">
+                <Check className="h-5 w-5 text-primary-foreground" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-base font-semibold text-foreground">
+                  {stillElsewhere.length > 0 && storeName
+                    ? `All picked at ${storeName}!`
+                    : "All picked!"}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {stillElsewhere.length > 0
+                    ? `Still to get: ${stillText}.`
+                    : "Everything on your list is in the trolley. Ready to check out."}
+                </p>
+              </div>
             </div>
+            {stillElsewhere.length > 0 && onSelectView && (
+              <div className="mt-3 space-y-2">
+                {stillElsewhere.map((g) => (
+                  <Button
+                    key={g.key}
+                    className="w-full"
+                    onClick={() => continueAt(g.key)}
+                  >
+                    Continue at {g.label} ({g.count} left)
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
         ) : nextPrompt ? (
           <div
@@ -356,9 +392,18 @@ export default function ShopMode({
                 : "."}
               {overall &&
                 ` Across all stores: ${overall.picked} of ${overall.total} picked.`}
+              {stillElsewhere.length > 0 &&
+                ` Still to get elsewhere: ${stillText}.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+            {stillElsewhere.length > 0 &&
+              onSelectView &&
+              stillElsewhere.map((g) => (
+                <AlertDialogAction key={g.key} onClick={() => continueAt(g.key)}>
+                  Continue at {g.label} ({g.count} left)
+                </AlertDialogAction>
+              ))}
             <AlertDialogAction
               onClick={() => {
                 onClearChecked();

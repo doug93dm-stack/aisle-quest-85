@@ -462,6 +462,23 @@ const GroceryList = () => {
       ? { picked: items.filter((i) => i.checked).length, total: items.length }
       : null;
 
+  // Unchecked items waiting outside the current view, so shop mode can
+  // prompt "done here — continue at the next store?" on finish.
+  const remainingElsewhere =
+    view === "all"
+      ? []
+      : groupsWithItems
+          .filter((k) => k !== view)
+          .map((key) => ({
+            key,
+            label: key === "none" ? "No store" : storeDisplayName(key),
+            count: items.filter(
+              (i) => (i.store_id ?? "none") === key && !i.checked
+            ).length,
+          }))
+          .filter((g) => g.count > 0)
+          .sort((a, b) => b.count - a.count);
+
   const toggleItem = async (id: string) => {
     const item = items.find((i) => i.id === id);
     if (!item) return;
@@ -827,6 +844,7 @@ const GroceryList = () => {
             selectedView={view}
             onSelectView={selectView}
             overall={overallProgress}
+            remainingElsewhere={remainingElsewhere}
             onToggle={toggleItem}
             onClearChecked={clearChecked}
             onExit={() => setShopMode(false)}
