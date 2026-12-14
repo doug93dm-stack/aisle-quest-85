@@ -7,6 +7,7 @@ const SwUpdateBanner = () => {
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
+    const cleanupFns: Array<() => void> = [];
 
     const onControllerChange = () => {
       window.location.reload();
@@ -22,6 +23,24 @@ const SwUpdateBanner = () => {
     navigator.serviceWorker.ready.then((reg) => {
       checkWaiting(reg);
 
+      // Browsers only check for a new service worker on navigation,
+      // and an installed PWA can sit open for days — poll hourly and
+      // whenever the app comes back to the foreground so updates
+      // actually land instead of serving a stale bundle.
+      const checkForUpdate = () => {
+        reg.update().catch(() => {});
+      };
+      checkForUpdate();
+      const interval = window.setInterval(checkForUpdate, 60 * 60 * 1000);
+      const onVisible = () => {
+        if (document.visibilityState === "visible") checkForUpdate();
+      };
+      document.addEventListener("visibilitychange", onVisible);
+      cleanupFns.push(() => {
+        window.clearInterval(interval);
+        document.removeEventListener("visibilitychange", onVisible);
+      });
+
       reg.addEventListener("updatefound", () => {
         const newWorker = reg.installing;
         if (!newWorker) return;
@@ -35,7 +54,10 @@ const SwUpdateBanner = () => {
     });
 
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
-    return () => navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      cleanupFns.forEach((fn) => fn());
+    };
   }, []);
 
   const handleUpdate = () => {
